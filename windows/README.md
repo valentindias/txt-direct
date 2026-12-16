@@ -17,4 +17,3 @@ cd ~/vm/vgb100/windows && ./build-win.sh      # → dist/TXT-DIRECT-Windows-x64.
 - Différences du module sous Windows : arrêt par « q » sur l'entrée standard (ou tube fermé = app disparue), aperçu par fichier projeté (CreateFileMapping, même format TXD1), sortie standard en binaire. `vgbcapture --list` → lignes `DEV <boîtier> ok|nodriver|busy|error <vitesse>` (détection sans IOKit, sondée toutes les 2 s hors capture).
 - Développement sur Mac : `cd app && npx electron .` utilise `../res-dev` (liens vers le module Mac `bin/vgbcapture-mac`, le Python Mac et tt-venv). Variables de test : `TXD_OPEN=fichier`, `TXD_EXTRACT=1`, `TXD_TAB=onglet`.
 - Pas encore : NDI, arrêt automatique, sous-pages auto, aperçu S-Vidéo vérifié. Non signé (SmartScreen : « Exécuter quand même »).
-- Jamais lancé sur un vrai Windows à ce jour.
