@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>TXT-DIRECT</title>
+<style>
+@font-face { font-family: Bedstead; src: url(bedstead.otf); }
+:root {
+  --black:#000; --red:#ff2121; --green:#1aff1a; --yellow:#ffff1a; --blue:#1a40ff; --magenta:#ff26ff; --cyan:#1affff;
+  --white:#fff; --dim:#8c8c8c; --panel:#171717;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: var(--white); overflow: hidden; }
+body { font: 14px Bedstead, Consolas, monospace; user-select: none; -webkit-user-select: none; }
+button, select, input { font: inherit; }
+#app { display: flex; flex-direction: column; height: 100%; }
+
+/* en-tête télétexte */
+#hdr { height: 38px; flex: none; display: flex; align-items: center; padding: 0 18px; font-size: 18px; border-bottom: 3px solid var(--blue); white-space: pre; }
+#hdr .sp { flex: 1; }
+.c-red { color: var(--red); } .c-green { color: var(--green); } .c-yellow { color: var(--yellow); } .c-blue { color: var(--blue); }
+.c-magenta { color: var(--magenta); } .c-cyan { color: var(--cyan); } .c-white { color: var(--white); } .c-dim { color: var(--dim); }
+
+/* boutons « télétexte » */
+.btn { border: 0; padding: 4px 10px; cursor: pointer; color: #000; background: var(--cyan); text-transform: uppercase; font-size: 13px; line-height: 16px; white-space: nowrap; }
+.btn:hover { filter: brightness(1.15); } .btn:active { filter: brightness(.85); }
+.btn:disabled { opacity: .35; cursor: default; filter: none; }
+.btn.red { background: var(--red); color: #fff; } .btn.green { background: var(--green); } .btn.yellow { background: var(--yellow); }
+.btn.blue { background: var(--blue); color: #fff; } .btn.magenta { background: var(--magenta); color: #000; } .btn.panel { background: var(--panel); color: var(--white); }
+.lbl { display: inline-block; padding: 3px 8px; font-size: 12px; text-transform: uppercase; }
+.chip { display: inline-block; padding: 2px 7px; font-size: 13px; text-transform: uppercase; }
+
+#recbar { flex: none; display: flex; align-items: center; gap: 14px; padding: 10px 16px 4px; height: 44px; }
+#rec { font-size: 15px; padding: 6px 14px; }
+#recstate { font-size: 14px; }
+
+/* écrans */
+#screens { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 6px 16px 0; }
+.scr { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.scr .row { display: flex; align-items: center; gap: 10px; height: 24px; }
+.screen { position: relative; aspect-ratio: 4/3; width: 100%; background: #000; border: 2px solid #2a2a2a; overflow: hidden; }
+.screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#video { image-rendering: auto; }
+.ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 30px; }
+.ph .t { font-size: 20px; transform: scaleY(2); margin-bottom: 10px; text-transform: uppercase; }
+.ph .s { font-size: 13px; color: var(--dim); white-space: pre-line; }
+.vbirow { display: flex; align-items: center; gap: 8px; height: 40px; }
+#vbi { flex: 1; height: 100%; min-width: 0; background: #111; border: 1px solid #333; image-rendering: pixelated; }
+.fast { display: flex; gap: 6px; align-items: center; height: 40px; }
+.fast .sp { flex: 1; }
+#bcast { font-size: 12px; color: var(--dim); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* onglets */
+#tabs { flex: none; display: flex; gap: 4px; padding: 10px 16px 0; border-bottom: 3px solid var(--green); align-items: flex-end; }
+#tabs .tab { display: flex; cursor: pointer; font-size: 14px; text-transform: uppercase; }
+#tabs .tab .n { color: #000; padding: 2px 6px; }
+#tabs .tab .l { padding: 2px 8px; color: var(--white); }
+#tabs .tab.on .l { color: #000; }
+#tabbody { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; }
+.pane { display: none; } .pane.on { display: block; }
+.cols { display: flex; gap: 30px; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.h { font-size: 13px; text-transform: uppercase; }
+.hint { font-size: 12px; color: var(--dim); white-space: pre-line; line-height: 1.5; }
+.dev { display: flex; align-items: center; gap: 10px; padding: 10px; background: var(--panel); cursor: pointer; }
+.dev.sel { background: rgba(26,64,255,.35); }
+.box { width: 14px; height: 14px; border: 2px solid currentColor; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.box.on::after { content: ""; width: 8px; height: 8px; background: currentColor; }
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--dim); }
+.check.on { color: var(--white); }
+.choice { display: inline-flex; gap: 4px; }
+.choice .btn { background: var(--panel); color: var(--white); }
+.choice .btn.on { background: var(--cyan); color: #000; }
+input[type=text] { background: #0b0b0b; border: 1px solid #333; color: var(--yellow); padding: 5px 8px; font-size: 15px; outline: none; user-select: text; }
+select { background: var(--panel); color: var(--white); border: 0; padding: 4px 6px; font-size: 13px; }
+.grid2 { display: grid; grid-template-columns: auto 1fr auto; gap: 10px 14px; align-items: center; }
+.steps { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; color: var(--white); user-select: text; }
+.alert { border: 2px solid var(--red); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+#pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
+#pages .btn { background: var(--panel); color: var(--cyan); font-size: 15px; }
+#pages .btn.on { background: var(--yellow); color: #000; }
+#log { font-size: 12px; line-height: 1.55; user-select: text; white-space: pre-wrap; }
+#log .t { color: var(--cyan); margin-right: 8px; }
+#log .e { color: var(--red); }
+.bar { height: 10px; background: #222; width: 100%; } .bar > div { height: 100%; background: var(--green); width: 0; }
+
+/* pied de page */
+#foot { flex: none; height: 30px; display: flex; align-items: center; gap: 26px; padding: 0 16px; border-top: 3px solid var(--blue); font-size: 12px; white-space: nowrap; overflow: hidden; }
+#foot b { font-weight: normal; color: var(--yellow); font-size: 14px; margin-left: 6px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hdr"><span id="hReq">P100</span><span class="c-cyan">  TXT-DIRECT  </span><span id="hPage">100</span><span id="hRec" class="c-red"></span><span class="sp"></span><span id="hDate"></span><span id="hTime" class="c-yellow" style="margin-left:12px"></span></div>
+  <div id="recbar"><button id="rec" class="btn green"></button><span id="recstate"></span></div>
+  <div id="screens">
+    <div class="scr">
+      <div class="row"><span class="lbl" style="background:var(--blue)" data-t="Vidéo|Video|Vídeo"></span><button id="mute" class="btn green"></button><span class="sp"></span></div>
+      <div class="screen"><canvas id="video" width="720" height="288"></canvas><div class="ph" id="vidph"><div class="t"></div><div class="s"></div></div></div>
+      <div class="vbirow"><span class="chip" style="background:var(--magenta);color:#000">VBI</span><canvas id="vbi" width="1440" height="36"></canvas></div>
+    </div>
+    <div class="scr">
+      <div class="row"><span class="lbl" style="background:var(--yellow);color:#000" data-t="Télétexte|Teletext|Teletexto"></span><span id="bcast"></span></div>
+      <div class="screen"><canvas id="tt" width="960" height="720"></canvas><div class="ph" id="ttph"><div class="s c-cyan" style="font-size:15px"></div></div></div>
+      <div class="fast">
+        <button class="btn red" id="pPrev">◀ P−</button><button class="btn green" id="pNext">P+ ▶</button>
+        <button class="btn yellow" id="sPrev">◀ S−</button><button class="btn" id="sNext">S+ ▶</button>
+        <span class="sp"></span>
+        <button class="btn panel" id="reveal" data-t="Révéler|Reveal|Revelar"></button>
+        <select id="charset" title=""></select>
+      </div>
+    </div>
+  </div>
+  <div id="tabs"></div>
+  <div id="tabbody">
+    <!-- 1 Source -->
+    <div class="pane" id="pane-source"><div class="cols">
+      <div class="col" style="flex:1.3">
+        <div class="h c-cyan" data-t="Boîtier de capture|Capture device|Dispositivo de captura"></div>
+        <div id="devs" class="col" style="gap:6px"></div>
+        <div id="drvhelp"></div>
+        <div class="hint" data-t="Le boîtier branché est choisi automatiquement.|The plugged-in device is selected automatically.|O dispositivo ligado é escolhido automaticamente."></div>
+      </div>
+      <div class="col" style="flex:1">
+        <div class="h c-cyan" data-t="Entrée|Input|Entrada"></div>
+        <div class="choice" id="inputs"></div>
+        <div class="hint" data-t="Relie la sortie vidéo du magnétoscope (ou de toute autre source analogique) à cette entrée.|Connect the VCR's video output (or any other analogue source) to this input.|Liga a saída de vídeo do videogravador (ou de outra fonte analógica) a esta entrada."></div>
+      </div>
+    </div></div>
+    <!-- 2 Capture -->
+    <div class="pane" id="pane-capture"><div class="cols">
+      <div class="col" style="flex:1.4">
+        <div class="grid2">
+          <span class="h c-cyan" data-t="Nom|Name|Nome"></span><input type="text" id="capName" spellcheck="false"><span></span>
+          <span class="h c-cyan" data-t="Dossier|Folder|Pasta"></span><span id="outFolder" class="c-white" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button class="btn" id="chooseFolder" data-t="Choisir|Choose|Escolher"></button>
+        </div>
+        <div class="check" id="ckLive"><span class="box c-green"></span><span data-t="Décoder le télétexte en direct|Decode teletext live|Descodificar o teletexto em direto"></span></div>
+        <div class="check" id="ckPreview"><span class="box c-green"></span><span data-t="Aperçu vidéo et son en direct (rien n'est enregistré)|Live video and sound preview (nothing is recorded)|Pré-visualização de vídeo e som em direto (nada é gravado)"></span></div>
+      </div>
+      <div class="col" style="flex:1">
+        <div class="hint" data-t="Seules les lignes VBI sont enregistrées (fichier .vbi, ≈ 4,7 Go par heure). Le télétexte en est extrait en direct ; l'image n'est qu'un aperçu.|Only the VBI lines are recorded (.vbi file, ≈ 4.7 GB per hour). Teletext is extracted live; the picture is only a preview.|Só as linhas VBI são gravadas (ficheiro .vbi, ≈ 4,7 GB por hora). O teletexto é extraído em direto; a imagem é só uma pré-visualização."></div>
+        <div id="decodeState" class="hint"></div>
+      </div>
+    </div></div>
+    <!-- 3 Télétexte -->
+    <div class="pane" id="pane-teletext"><div class="cols">
+      <div class="col" style="flex:1">
+        <div class="h c-cyan" data-t="Fichier|File|Ficheiro"></div>
+        <div id="curFile" style="font-size:12px;word-break:break-all"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn" id="openFile" data-t="Ouvrir .vbi / .t42…|Open .vbi / .t42…|Abrir .vbi / .t42…"></button>
+          <button class="btn green" id="extract" data-t="Extraire|Extract|Extrair"></button>
+          <button class="btn panel" id="openHTML" data-t="Pages HTML|HTML pages|Páginas HTML"></button>
+          <button class="btn panel" id="showFolder" data-t="Dossier|Folder|Pasta"></button>
+        </div>
+        <div class="bar" id="progBar" style="display:none"><div></div></div>
+        <div id="progText" class="hint"></div>
+      </div>
+      <div class="col" style="flex:1.6">
+        <div class="h c-yellow"><span data-t="Index des pages|Page index|Índice das páginas"></span> <span id="pageCount" class="c-dim"></span></div>
+        <div id="pages"></div>
+      </div>
+    </div></div>
+    <!-- 4 Journal -->
+    <div class="pane" id="pane-log">
+      <div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn" id="exportLog" data-t="Exporter le journal…|Export the log…|Exportar o registo…"></button><button class="btn panel" id="clearLog" data-t="Effacer|Clear|Limpar"></button></div>
+      <div id="log"></div>
+    </div>
+    <!-- 5 Paramètres -->
+    <div class="pane" id="pane-settings"><div class="cols">
+      <div class="col" style="flex:1">
+        <div class="h c-red" data-t="Langue|Language|Idioma"></div>
+        <div class="choice" id="langs"></div>
+        <div class="h c-red" style="margin-top:8px" data-t="Fichiers produits|Output files|Ficheiros produzidos"></div>
+        <div class="check" id="ckRaw"><span class="box c-red"></span><span data-t="Paquets bruts (.t42)|Raw packets (.t42)|Pacotes brutos (.t42)"></span></div>
+        <div class="check" id="ckSquash"><span class="box c-red"></span><span data-t="Version corrigée (-squash.t42)|Corrected version (-squash.t42)|Versão corrigida (-squash.t42)"></span></div>
+        <div class="check" id="ckHTML"><span class="box c-red"></span><span data-t="Pages HTML « téléviseur »|“TV set” HTML pages|Páginas HTML « televisor »"></span></div>
+      </div>
+      <div class="col" style="flex:1">
+        <div class="h c-red" data-t="Télétexte|Teletext|Teletexto"></div>
+        <div class="check" id="ckGPU"><span class="box c-red"></span><span data-t="Décoder avec la carte graphique (OpenCL)|Decode on the graphics card (OpenCL)|Descodificar com a placa gráfica (OpenCL)"></span></div>
+        <div class="h c-red" style="margin-top:8px" data-t="Assistance|Support|Assistência"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn panel" id="exportLog2" data-t="Exporter le journal…|Export the log…|Exportar o registo…"></button><button class="btn panel" id="zadigLink">Zadig</button><button class="btn panel" id="devtools" data-t="Outils de développement|Developer tools|Ferramentas de programação"></button></div>
+        <div class="hint" id="about"></div>
+      </div>
+    </div></div>
+  </div>
+  <div id="foot"></div>
+</div>
+<script src="renderer.js"></script>
+</body>
+</html>

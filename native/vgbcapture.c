@@ -1,0 +1,559 @@
+// vgbcapture — capture VBI native (sans machine virtuelle) pour les boîtiers à puce Conexant CX23102 :
+// August VGB100 (référence, séquences relevées sur le matériel) et Hauppauge WinTV USB-Live 2.
+//
+// Rejoue les commandes USB que le pilote Linux cx231xx envoie au boîtier (firmware inclus),
+// lit le flux VBI (bulk EP 0x85, interface 3 alt 3), reconstitue les images VBI
+// (36 lignes × 1440 octets, même format que /dev/vbi0 sous Linux) et les écrit sur la sortie standard.
+//
+// Usage : vgbcapture <dossier des .seq> <entrée 0=composite 1=S-Vidéo> [durée en s, 0 = illimitée]
+//                    [fichier d'aperçu] [boîtier : vgb100 | usblive2 ; absent = le premier trouvé]
+// Les séquences d'un boîtier sont cherchées dans <dossier>/<boîtier>/, puis dans <dossier>/ (VGB100).
+// Sur stderr : « READY », puis chaque seconde « STAT images ok erreurs stalls », et « ERR … » en cas de problème.
+// Arrêt propre sur SIGINT/SIGTERM, à la fin de la durée, ou si le programme parent disparaît.
+#include <libusb.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <signal.h>
+#include <unistd.h>
+#include <time.h>
+#include <errno.h>
+#include <stdint.h>
+#include <fcntl.h>
+#ifdef _WIN32
+// Windows : le boîtier doit utiliser le pilote WinUSB (installé avec Zadig sur le « Composite Parent »).
+// Arrêt : « q » ou fermeture de l'entrée standard (pas de SIGINT entre processus sous Windows).
+#include <windows.h>
+#include <io.h>
+static HANDLE shm_file = INVALID_HANDLE_VALUE, shm_map = NULL;
+#else
+#include <sys/mman.h>
+#endif
+
+// Boîtiers pris en charge (même puce, même protocole ; seule l'initialisation peut différer)
+struct devinfo { const char *key; uint16_t vid, pid; int early_alt; };
+static const struct devinfo devices[] = {
+    { "vgb100",   0x1f4d, 0x0102, 0 },
+    // Le pilote Linux règle vidéo alt 3 + VANC alt 1 avant tout (contournement d'erreurs -71 sur EP0)
+    { "usblive2", 0x2040, 0xc200, 1 },
+};
+static const struct devinfo *dev;
+#define EP_VBI 0x85
+#define EP_VID 0x84
+static int IF_VID = 3, IF_VBI = 4, IF_AUD = 2, IF_HANC = 5;   // valeurs du VGB100, recalculées au démarrage
+#define NVX 64
+#define VXSIZE 61440
+#define NXFER 32
+#define XSIZE 16384
+#define LINE_W 1440
+#define LINES_PER_FIELD 18
+#define FRAME_BYTES (LINE_W * LINES_PER_FIELD * 2)
+
+static volatile sig_atomic_t stop_req = 0;
+static int unplugged = 0, write_failed = 0;
+static libusb_device_handle *h;
+static long long nok = 0, nerr = 0, nstall = 0, nframes = 0;
+
+// ---------- Aperçu vidéo + son en temps réel (rien n'est enregistré) ----------
+// Flux vidéo : lignes « ff 00 00 xx » + 1440 octets UYVY ; xx = 0x80 trame 1, 0xc0 trame 2.
+// La trame 1 de chaque image (720 × 288) est convertie en BGRA dans une mémoire partagée avec
+// l'application (fichier temporaire projeté en mémoire, supprimé à l'arrêt) : 3 emplacements
+// tournants + un anneau audio de 2 s (PCM 48 kHz stéréo 16 bits, transfert isochrone EP 0x83).
+#define SHM_MAGIC 0x31445854u          /* « TXD1 » */
+#define SHM_HDR 4096
+#define VW 720
+#define VH 288
+#define VSLOTS 3
+#define VSLOT_BYTES (VW * VH * 4)
+#define ARING (48000 * 4 * 2)
+#define SHM_SIZE (SHM_HDR + VSLOTS * VSLOT_BYTES + ARING)
+#define EP_AUD 0x83
+#define NAX 8
+#define AXPKTS 64
+struct shm_hdr {
+    uint32_t magic, version, vw, vh, nslots, slot_bytes;
+    uint64_t vseq;                      // nombre d'images publiées ; image courante = emplacement vseq % 3
+    uint32_t arate, achannels, acap, aoffset;
+    uint64_t awrite;                    // octets audio écrits depuis le début (position dans l'anneau = awrite % acap)
+};
+static const char *pv_path = NULL;
+static unsigned char *shm = NULL;
+static struct shm_hdr *hdr = NULL;
+static int vsync = 0, vcode = 0, vpos = 0, vlines = 0, vprev = 0;
+static long long vframes = 0, vok = 0, verr = 0, vhalts = 0, vbytes = 0, abytes = 0, aerr = 0;
+static unsigned char vcur[1440];
+static struct libusb_transfer *vidle[NVX];
+static int nvidle = 0;
+static volatile int vhalt = 0;
+
+static unsigned char clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+static int shm_open_file(void) {
+#ifdef _WIN32
+    // fichier projeté en mémoire, lisible par l'application pendant l'écriture
+    shm_file = CreateFileA(pv_path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
+    if (shm_file == INVALID_HANDLE_VALUE) return -1;
+    shm_map = CreateFileMappingA(shm_file, NULL, PAGE_READWRITE, 0, SHM_SIZE, NULL);
+    if (!shm_map) { CloseHandle(shm_file); shm_file = INVALID_HANDLE_VALUE; return -1; }
+    shm = MapViewOfFile(shm_map, FILE_MAP_ALL_ACCESS, 0, 0, SHM_SIZE);
+    if (!shm) { CloseHandle(shm_map); CloseHandle(shm_file); shm_map = NULL; shm_file = INVALID_HANDLE_VALUE; return -1; }
+#else
+    int fd = open(pv_path, O_RDWR | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) return -1;
+    if (ftruncate(fd, SHM_SIZE) < 0) { close(fd); return -1; }
+    shm = mmap(NULL, SHM_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (shm == MAP_FAILED) { shm = NULL; return -1; }
+#endif
+    memset(shm, 0, SHM_HDR);
+    hdr = (struct shm_hdr *)shm;
+    hdr->version = 1; hdr->vw = VW; hdr->vh = VH; hdr->nslots = VSLOTS; hdr->slot_bytes = VSLOT_BYTES;
+    hdr->arate = 48000; hdr->achannels = 2; hdr->acap = ARING; hdr->aoffset = SHM_HDR + VSLOTS * VSLOT_BYTES;
+    __sync_synchronize();
+    hdr->magic = SHM_MAGIC;
+    return 0;
+}
+
+// Ligne complète de la trame 1 (UYVY) → ligne BGRA de l'emplacement en cours d'écriture.
+static void store_vline(void) {
+    if (!shm || vlines >= VH) return;
+    unsigned slot = (unsigned)((hdr->vseq + 1) % VSLOTS);
+    unsigned char *o = shm + SHM_HDR + slot * VSLOT_BYTES + vlines * VW * 4;
+    vlines++;
+    for (int x = 0; x < VW / 2; x++) {
+        const unsigned char *m = vcur + x * 4;
+        int u = m[0] - 128, v = m[2] - 128;
+        int rv = 409 * v + 128, gv = -100 * u - 208 * v + 128, bv = 516 * u + 128;
+        for (int k = 0; k < 2; k++, o += 4) {
+            int c = (m[1 + 2 * k] - 16) * 298;
+            o[0] = clamp8((c + bv) >> 8); o[1] = clamp8((c + gv) >> 8); o[2] = clamp8((c + rv) >> 8); o[3] = 255;
+        }
+    }
+}
+
+static void publish_frame(void) {
+    if (!shm) return;
+    // lignes manquantes (signal instable) : noir
+    if (vlines < VH) {
+        unsigned slot = (unsigned)((hdr->vseq + 1) % VSLOTS);
+        unsigned char *o = shm + SHM_HDR + slot * VSLOT_BYTES + vlines * VW * 4;
+        for (int i = 0; i < (VH - vlines) * VW; i++, o += 4) { o[0] = o[1] = o[2] = 0; o[3] = 255; }
+    }
+    __sync_synchronize();
+    hdr->vseq++;
+}
+
+static void LIBUSB_CALL on_atransfer(struct libusb_transfer *t) {
+    if (t->status == LIBUSB_TRANSFER_CANCELLED) return;
+    if (t->status == LIBUSB_TRANSFER_NO_DEVICE) { unplugged = 1; stop_req = 1; return; }
+    if (t->status == LIBUSB_TRANSFER_COMPLETED && shm) {
+        unsigned char *ring = shm + hdr->aoffset;
+        for (int i = 0; i < t->num_iso_packets; i++) {
+            struct libusb_iso_packet_descriptor *pd = &t->iso_packet_desc[i];
+            if (pd->status != LIBUSB_TRANSFER_COMPLETED || !pd->actual_length) continue;
+            const unsigned char *src = libusb_get_iso_packet_buffer_simple(t, i);
+            unsigned n = pd->actual_length & ~3u;
+            uint64_t w = hdr->awrite;
+            for (unsigned k = 0; k < n; ) {
+                unsigned pos = (unsigned)((w + k) % ARING), chunk = n - k;
+                if (chunk > ARING - pos) chunk = ARING - pos;
+                memcpy(ring + pos, src + k, chunk);
+                k += chunk;
+            }
+            __sync_synchronize();
+            hdr->awrite = w + n;
+            abytes += n;
+        }
+    } else if (t->status != LIBUSB_TRANSFER_COMPLETED) { if (!aerr) fprintf(stderr, "WARN audio statut %d\n", t->status); aerr++; }
+    if (!stop_req && libusb_submit_transfer(t) < 0) aerr++;
+}
+
+static void vfeed(const unsigned char *p, int n) {
+    for (int i = 0; i < n; i++) {
+        unsigned char c = p[i];
+        if (vsync == 3) {
+            vsync = 0;
+            if (vcode == 0x80 && vpos == 1440) store_vline();
+            if (c != 0x80 && vprev == 0x80) {          // fin de trame 1 → une image
+                vframes++;
+                if (vlines >= VH - 8) publish_frame();
+                vlines = 0;
+            }
+            if (c == 0x80 || c == 0xc0) vprev = c;
+            vcode = c; vpos = 0;
+            continue;
+        }
+        if (vcode == 0x80 && vpos < 1440) vcur[vpos] = c;
+        if (vpos < 1440) vpos++;
+        if (c == 0xff) vsync = 1;
+        else if (c == 0x00 && (vsync == 1 || vsync == 2)) vsync++;
+        else vsync = 0;
+    }
+}
+
+static void LIBUSB_CALL on_vtransfer(struct libusb_transfer *t) {
+    if (t->status == LIBUSB_TRANSFER_CANCELLED) return;
+    if (t->status == LIBUSB_TRANSFER_NO_DEVICE) { unplugged = 1; stop_req = 1; return; }
+    if (t->status == LIBUSB_TRANSFER_COMPLETED) { vok++; vbytes += t->actual_length; if (t->actual_length) vfeed(t->buffer, t->actual_length); }
+    else { verr++; if (t->status == LIBUSB_TRANSFER_STALL) vhalt = 1; }
+    // Canal bloqué : le transfert attend ; la boucle principale débloque puis relance tout.
+    if (vhalt || stop_req) { vidle[nvidle++] = t; return; }
+    if (libusb_submit_transfer(t) < 0) { verr++; vidle[nvidle++] = t; vhalt = 1; }
+}
+
+static void on_signal(int s) { (void)s; stop_req = 1; }
+
+// ---------- Reconstitution des images VBI ----------
+// Chaque ligne commence par un code SAV « ff 00 00 xx » suivi de 1440 octets.
+// xx = 0x20 : ligne VBI de la trame 1 ; 0x60 : trame 2 ; autres codes (0xa0/0xe0…) : suppression, ignorée.
+static unsigned char frame[FRAME_BYTES];
+static int sync_state = 0;        // nombre d'octets ff/00/00 déjà vus
+static int cur_field = 0;         // 0 = hors ligne VBI, 1 ou 2
+static int prev_field = 0;
+static int line_idx[3];           // lignes reçues par trame
+static int line_pos = 0;          // position dans la ligne en cours
+static unsigned char *line_ptr = NULL;
+
+static void reset_frame(void) {
+    memset(frame, 0x80, sizeof frame);
+    line_idx[1] = line_idx[2] = 0;
+}
+
+static void emit_frame(void) {
+    if (fwrite(frame, 1, FRAME_BYTES, stdout) != FRAME_BYTES) { write_failed = 1; stop_req = 1; }
+    fflush(stdout);
+    nframes++;
+    reset_frame();
+}
+
+static void feed(const unsigned char *p, int n) {
+    for (int i = 0; i < n; i++) {
+        unsigned char c = p[i];
+        if (sync_state == 3) {                 // octet de code après ff 00 00
+            sync_state = 0;
+            // les 3 octets ff 00 00 ont été copiés à tort dans la ligne en cours : on les retire
+            if (line_ptr) { line_pos -= 3; if (line_pos < 0) line_pos = 0; memset(line_ptr + line_pos, 0x80, LINE_W - line_pos); }
+            line_ptr = NULL;
+            int fld = (c == 0x20) ? 1 : (c == 0x60) ? 2 : 0;
+            if (fld) {
+                if (prev_field == 2 && fld == 1) emit_frame();
+                prev_field = fld;
+                cur_field = fld;
+                if (line_idx[fld] < LINES_PER_FIELD) {
+                    int row = (fld - 1) * LINES_PER_FIELD + line_idx[fld]++;
+                    line_ptr = frame + row * LINE_W;
+                    line_pos = 0;
+                }
+            } else cur_field = 0;
+            continue;
+        }
+        if (line_ptr) {
+            line_ptr[line_pos++] = c;
+            if (line_pos == LINE_W) line_ptr = NULL;
+        }
+        if (c == 0xff) sync_state = 1;
+        else if (c == 0x00 && (sync_state == 1 || sync_state == 2)) sync_state++;
+        else sync_state = 0;
+    }
+}
+
+// ---------- USB ----------
+static void LIBUSB_CALL on_transfer(struct libusb_transfer *t) {
+    switch (t->status) {
+    case LIBUSB_TRANSFER_COMPLETED:
+        nok++;
+        if (t->actual_length) feed(t->buffer, t->actual_length);
+        break;
+    case LIBUSB_TRANSFER_STALL:
+        nstall++;
+        libusb_clear_halt(h, EP_VBI);
+        break;
+    case LIBUSB_TRANSFER_CANCELLED:
+        return;
+    case LIBUSB_TRANSFER_NO_DEVICE:
+        unplugged = 1; stop_req = 1;
+        return;
+    default:
+        nerr++;
+    }
+    if (!stop_req && libusb_submit_transfer(t) < 0) nerr++;
+}
+
+// Rejoue un fichier .seq : enregistrements de 15 octets
+// (type, bmRequestType, bRequest, wValue, wIndex, wLength, délai µs, longueur des données) + données.
+// Les séquences ont été relevées sur le VGB100 : ses numéros d'interface (2 son, 3 vidéo, 4 VBI,
+// 5 HANC) sont traduits vers ceux du boîtier branché.
+static int map_if(int i) {
+    switch (i) { case 2: return IF_AUD; case 3: return IF_VID; case 4: return IF_VBI; case 5: return IF_HANC; default: return i; }
+}
+
+// Repère chaque interface par ses points d'accès (adresses fixées par la puce).
+static void find_interfaces(void) {
+    struct libusb_config_descriptor *cfg;
+    if (libusb_get_active_config_descriptor(libusb_get_device(h), &cfg)) return;
+    for (int i = 0; i < cfg->bNumInterfaces; i++)
+        for (int a = 0; a < cfg->interface[i].num_altsetting; a++) {
+            const struct libusb_interface_descriptor *d = &cfg->interface[i].altsetting[a];
+            for (int e = 0; e < d->bNumEndpoints; e++)
+                switch (d->endpoint[e].bEndpointAddress) {
+                case EP_AUD: IF_AUD = d->bInterfaceNumber; break;
+                case EP_VID: IF_VID = d->bInterfaceNumber; break;
+                case EP_VBI: IF_VBI = d->bInterfaceNumber; break;
+                case 0x86:   IF_HANC = d->bInterfaceNumber; break;
+                }
+        }
+    libusb_free_config_descriptor(cfg);
+    fprintf(stderr, "INFO %s interfaces son %d vidéo %d vbi %d\n", dev->key, IF_AUD, IF_VID, IF_VBI);
+}
+
+static int replay(const char *dir, const char *name) {
+    char path[4096];
+    snprintf(path, sizeof path, "%s/%s/%s", dir, dev->key, name);
+    FILE *f = fopen(path, "rb");
+    if (!f) { snprintf(path, sizeof path, "%s/%s", dir, name); f = fopen(path, "rb"); }
+    if (!f) { fprintf(stderr, "ERR séquence introuvable : %s\n", path); return -1; }
+    unsigned char hd[15], buf[4096];
+    int n = 0, fails = 0;
+    while (!stop_req && fread(hd, 1, 15, f) == 15) {
+        int kind = hd[0], rt = hd[1], rq = hd[2];
+        int wv = hd[3] | hd[4] << 8, wi = hd[5] | hd[6] << 8, wl = hd[7] | hd[8] << 8;
+        unsigned delay = hd[9] | hd[10] << 8 | hd[11] << 16 | (unsigned)hd[12] << 24;
+        int dl = hd[13] | hd[14] << 8;
+        if (dl > (int)sizeof buf || (dl && fread(buf, 1, dl, f) != (size_t)dl)) { fails++; break; }
+        if (delay) usleep(delay);
+        int r;
+        if (kind == 2) r = libusb_set_interface_alt_setting(h, map_if(wi), wv);
+        else if (kind == 3 && dl >= 2) {
+            // lecture-modification-écriture d'un octet I2C : données = masque, valeur
+            unsigned char b = 0;
+            r = libusb_control_transfer(h, 0xc0, 0x04, wv, wi, &b, 1, 1000);
+            if (r >= 0) { b = (b & ~buf[0]) | (buf[1] & buf[0]); r = libusb_control_transfer(h, 0x40, 0x00, wv, wi, &b, 1, 1000); }
+        }
+        else r = libusb_control_transfer(h, rt, rq, wv, wi, buf, (rt & 0x80) ? wl : dl, 1000);
+        if (r == LIBUSB_ERROR_NO_DEVICE) { unplugged = 1; fclose(f); return -1; }
+        if (r < 0) fails++;
+        n++;
+    }
+    fclose(f);
+    if (fails) fprintf(stderr, "WARN %s : %d/%d commandes refusées\n", name, fails, n);
+    return fails > n / 10 ? -1 : 0;   // tolère quelques refus isolés
+}
+
+// « vgbcapture --list » : une ligne « DEV <boîtier> <état> » par boîtier pris en charge branché.
+// État : ok (utilisable), nodriver (Windows : pilote WinUSB absent), busy (pris par un autre programme), error.
+static int list_devices(void) {
+    if (libusb_init(NULL)) { fprintf(stderr, "ERR libusb\n"); return 1; }
+    libusb_device **list;
+    ssize_t n = libusb_get_device_list(NULL, &list);
+    for (ssize_t i = 0; i < n; i++) {
+        struct libusb_device_descriptor dd;
+        if (libusb_get_device_descriptor(list[i], &dd)) continue;
+        for (size_t k = 0; k < sizeof devices / sizeof *devices; k++) {
+            if (dd.idVendor != devices[k].vid || dd.idProduct != devices[k].pid) continue;
+            libusb_device_handle *t = NULL;
+            int r = libusb_open(list[i], &t);
+            const char *st = r == 0 ? "ok" : r == LIBUSB_ERROR_NOT_SUPPORTED || r == LIBUSB_ERROR_NOT_FOUND ? "nodriver"
+                           : r == LIBUSB_ERROR_ACCESS || r == LIBUSB_ERROR_BUSY ? "busy" : "error";
+            if (t) {
+                // Windows : l'ouverture peut réussir sans WinUSB sur les interfaces ; on vérifie en en réservant une
+                int c = libusb_claim_interface(t, 0);
+                if (c == 0) libusb_release_interface(t, 0);
+                else if (c == LIBUSB_ERROR_NOT_SUPPORTED || c == LIBUSB_ERROR_NOT_FOUND) st = "nodriver";
+                else if (c == LIBUSB_ERROR_BUSY || c == LIBUSB_ERROR_ACCESS) st = "busy";
+                libusb_close(t);
+            }
+            printf("DEV %s %s %d\n", devices[k].key, st, libusb_get_device_speed(list[i]));
+        }
+    }
+    if (n >= 0) libusb_free_device_list(list, 1);
+    fflush(stdout);
+    libusb_exit(NULL);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "--list")) return list_devices();
+    if (argc < 3) { fprintf(stderr, "usage: %s <dossier seq> <entrée 0|1> [durée s] [fichier aperçu vidéo]\n", argv[0]); return 64; }
+    if (argc > 4 && argv[4][0]) pv_path = argv[4];
+    const char *want = argc > 5 && argv[5][0] ? argv[5] : NULL;
+    const char *dir = argv[1];
+    int input = atoi(argv[2]) ? 1 : 0;
+    double duration = argc > 3 ? atof(argv[3]) : 0;
+#ifdef _WIN32
+    _setmode(_fileno(stdout), _O_BINARY);           // images VBI brutes : pas de conversion de fin de ligne
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+#else
+    pid_t parent = getppid();
+#endif
+
+#ifdef _WIN32
+    signal(SIGINT, on_signal);
+    signal(SIGTERM, on_signal);
+#else
+    struct sigaction sa = {0};
+    sa.sa_handler = on_signal;
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGHUP, &sa, NULL);
+    signal(SIGPIPE, SIG_IGN);
+#endif
+    setvbuf(stderr, NULL, _IOLBF, 0);
+    reset_frame();
+
+    if (libusb_init(NULL)) { fprintf(stderr, "ERR libusb\n"); return 1; }
+    for (size_t i = 0; i < sizeof devices / sizeof *devices && !h; i++) {
+        if (want && strcmp(want, devices[i].key)) continue;
+        h = libusb_open_device_with_vid_pid(NULL, devices[i].vid, devices[i].pid);
+        if (h) dev = &devices[i];
+    }
+    if (!h) { fprintf(stderr, "ERR nodevice\n"); libusb_exit(NULL); return 2; }
+    // Remise à zéro USB : repart d'un boîtier dans l'état « juste branché » (sinon les réglages
+    // d'une capture précédente, en S-Vidéo par exemple, dégradent le flux).
+    {
+        int r = libusb_reset_device(h);
+        if (r == LIBUSB_ERROR_NOT_FOUND || r == LIBUSB_ERROR_NO_DEVICE) {
+            libusb_close(h); h = NULL;
+            for (int k = 0; k < 40 && !h && !stop_req; k++) { usleep(200000); h = libusb_open_device_with_vid_pid(NULL, dev->vid, dev->pid); }
+            if (!h) { fprintf(stderr, "ERR nodevice\n"); libusb_exit(NULL); return 2; }
+        }
+    }
+    find_interfaces();
+    int nif = 6;
+    {
+        struct libusb_config_descriptor *cfg;
+        if (libusb_get_active_config_descriptor(libusb_get_device(h), &cfg) == 0) { nif = cfg->bNumInterfaces; libusb_free_config_descriptor(cfg); }
+    }
+    int claimed = 0;
+    for (int i = 0; i < nif; i++) {
+        if (libusb_claim_interface(h, i)) {
+            fprintf(stderr, "ERR busy\n");
+            for (int j = 0; j < claimed; j++) libusb_release_interface(h, j);
+            libusb_close(h); libusb_exit(NULL); return 4;
+        }
+        claimed++;
+    }
+
+    int rc = 0;
+    char inname[32];
+    snprintf(inname, sizeof inname, "input%d.seq", input);
+    if (dev->early_alt) {
+        libusb_set_interface_alt_setting(h, IF_VID, 3);
+        libusb_set_interface_alt_setting(h, IF_VBI, 1);
+    }
+    // Réglages vidéo AVANT la sélection d'entrée : ils réécrivent l'aiguillage en composite.
+    if (replay(dir, "probe.seq") || (pv_path && replay(dir, "video.seq")) || replay(dir, inname)) {
+        fprintf(stderr, unplugged ? "ERR unplugged\n" : "ERR init\n");
+        rc = unplugged ? 5 : 3;
+        goto out;
+    }
+
+    struct libusb_transfer *vx[NVX];
+    int nvx = 0;
+    if (pv_path && shm_open_file() < 0) { fprintf(stderr, "WARN aperçu indisponible\n"); pv_path = NULL; }
+    if (pv_path) {
+        libusb_set_interface_alt_setting(h, IF_VID, 0);      // alt 0 = transfert « bulk » de la vidéo
+        for (; nvx < NVX; nvx++) {
+            vx[nvx] = libusb_alloc_transfer(0);
+            libusb_fill_bulk_transfer(vx[nvx], h, EP_VID, malloc(VXSIZE), VXSIZE, on_vtransfer, NULL, 0);
+            if (libusb_submit_transfer(vx[nvx]) < 0) verr++;
+        }
+    }
+    struct libusb_transfer *xf[NXFER];
+    for (int i = 0; i < NXFER; i++) {
+        xf[i] = libusb_alloc_transfer(0);
+        libusb_fill_bulk_transfer(xf[i], h, EP_VBI, malloc(XSIZE), XSIZE, on_transfer, NULL, 0);
+        if (libusb_submit_transfer(xf[i]) < 0) nerr++;
+    }
+    struct libusb_transfer *ax[NAX];
+    int nax = 0;
+    if (pv_path && libusb_set_interface_alt_setting(h, IF_AUD, 1) == 0) {
+        // taille de paquet de l'alternative 1 (libusb lit celle de l'alternative 0 : 512, en bulk)
+        int mps = 28;
+        struct libusb_config_descriptor *cfg;
+        if (libusb_get_active_config_descriptor(libusb_get_device(h), &cfg) == 0) {
+            if (cfg->bNumInterfaces > IF_AUD && cfg->interface[IF_AUD].num_altsetting > 1) {
+                const struct libusb_interface_descriptor *alt = &cfg->interface[IF_AUD].altsetting[1];
+                for (int e = 0; e < alt->bNumEndpoints; e++)
+                    if (alt->endpoint[e].bEndpointAddress == EP_AUD) mps = alt->endpoint[e].wMaxPacketSize & 0x7ff;
+            }
+            libusb_free_config_descriptor(cfg);
+        }
+        for (; nax < NAX; nax++) {
+            ax[nax] = libusb_alloc_transfer(AXPKTS);
+            libusb_fill_iso_transfer(ax[nax], h, EP_AUD, malloc(mps * AXPKTS), mps * AXPKTS, AXPKTS, on_atransfer, NULL, 0);
+            libusb_set_iso_packet_lengths(ax[nax], mps);
+            int r = libusb_submit_transfer(ax[nax]);
+            if (r < 0) { aerr++; if (nax == 0) fprintf(stderr, "WARN audio : %s (mps %d)\n", libusb_error_name(r), mps); }
+        }
+    }
+    if (replay(dir, pv_path ? (nax ? "startav.seq" : "startv.seq") : "start.seq")) { fprintf(stderr, "ERR start\n"); stop_req = 1; rc = 3; }
+    else fprintf(stderr, "READY\n");
+
+    struct timespec t0, t;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    double last = 0;
+    while (!stop_req) {
+        struct timeval tv = {0, 100000};
+        libusb_handle_events_timeout(NULL, &tv);
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        double el = (t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9;
+        if (el - last >= 1) {
+            last = el;
+            fprintf(stderr, "STAT %lld %lld %lld %lld %lld %lld %lld %lld\n", nframes, nok, nerr, nstall, vframes, verr, abytes, aerr);
+#ifndef _WIN32
+            if (getppid() != parent) stop_req = 1;     // l'application a disparu : on libère le boîtier
+#endif
+        }
+        if (duration > 0 && el >= duration) stop_req = 1;
+#ifdef _WIN32
+        // commande d'arrêt de l'application, ou application disparue (tube d'entrée fermé)
+        {
+            DWORD avail = 0;
+            if (GetFileType(in) == FILE_TYPE_PIPE) {
+                if (!PeekNamedPipe(in, NULL, 0, NULL, &avail, NULL)) stop_req = 1;
+                else if (avail) {
+                    char c[64]; DWORD got = 0;
+                    if (ReadFile(in, c, avail < sizeof c ? avail : sizeof c, &got, NULL))
+                        for (DWORD i = 0; i < got; i++) if (c[i] == 'q') stop_req = 1;
+                }
+            }
+        }
+#endif
+        if (vhalt && !stop_req) {
+            vhalt = 0; vhalts++;
+            libusb_clear_halt(h, EP_VID);
+            int n = nvidle; nvidle = 0;
+            for (int i = 0; i < n; i++) if (libusb_submit_transfer(vidle[i]) < 0) { verr++; vidle[nvidle++] = vidle[i]; }
+        }
+    }
+
+    // Arrêt : annule les transferts, attend leur retour, coupe le flux.
+    for (int i = 0; i < NXFER; i++) libusb_cancel_transfer(xf[i]);
+    for (int i = 0; i < nvx; i++) libusb_cancel_transfer(vx[i]);
+    for (int i = 0; i < nax; i++) libusb_cancel_transfer(ax[i]);
+    for (int k = 0; k < 10; k++) { struct timeval tv = {0, 50000}; libusb_handle_events_timeout(NULL, &tv); }
+    if (!unplugged) libusb_set_interface_alt_setting(h, IF_VBI, 0);
+    if (!unplugged && nax) libusb_set_interface_alt_setting(h, IF_AUD, 0);
+    for (int i = 0; i < NXFER; i++) { free(xf[i]->buffer); libusb_free_transfer(xf[i]); }
+    for (int i = 0; i < nvx; i++) { free(vx[i]->buffer); libusb_free_transfer(vx[i]); }
+    for (int i = 0; i < nax; i++) { free(ax[i]->buffer); libusb_free_transfer(ax[i]); }
+#ifdef _WIN32
+    if (shm) { hdr->magic = 0; UnmapViewOfFile(shm); shm = NULL; }
+    if (shm_map) CloseHandle(shm_map);
+    if (shm_file != INVALID_HANDLE_VALUE) CloseHandle(shm_file);
+    if (pv_path) DeleteFileA(pv_path);
+#else
+    if (shm) { hdr->magic = 0; munmap(shm, SHM_SIZE); shm = NULL; }
+    if (pv_path) unlink(pv_path);
+#endif
+    if (unplugged) { fprintf(stderr, "ERR unplugged\n"); rc = 5; }
+    else if (write_failed) { fprintf(stderr, "ERR write %s\n", strerror(errno)); rc = 6; }
+    fprintf(stderr, "END %lld\n", nframes);
+
+out:
+    for (int i = 0; i < claimed; i++) libusb_release_interface(h, i);
+    libusb_close(h);
+    libusb_exit(NULL);
+    return rc;
+}

@@ -1,0 +1,63 @@
+﻿TXT-DIRECT pour Windows (version d'essai)
+==========================================
+
+Capture des lignes VBI des cassettes VHS et extraction du télétexte.
+Boîtiers : August VGB100, Hauppauge WinTV USB-Live 2 (ce dernier n'a encore jamais été essayé).
+Windows 10 ou 11, 64 bits (PC Intel / AMD).
+
+1. Décompresse le zip (par exemple dans Documents), puis lance TXT-DIRECT.exe.
+   Windows peut afficher « Windows a protégé votre ordinateur » (application non signée) :
+   clique sur « Informations complémentaires » puis « Exécuter quand même ».
+
+2. Pilote USB (une seule fois par PC et par boîtier) : TXT-DIRECT parle directement au boîtier
+   et a besoin du pilote générique WinUSB.
+   - Télécharge Zadig : https://zadig.akeo.ie/ et lance-le.
+   - Menu Options : coche « List All Devices » et décoche « Ignore Hubs or Composite Parents ».
+   - Dans la liste, choisis le boîtier marqué « (Composite Parent) »
+     (USB ID 1F4D 0102 pour le VGB100, 2040 C200 pour l'USB-Live 2).
+   - Pilote cible : WinUSB, puis « Replace Driver ». Débranche et rebranche le boîtier.
+   Le logiciel du fabricant ne verra plus le boîtier. Pour revenir en arrière : Gestionnaire de
+   périphériques → clic droit sur le boîtier → Désinstaller le périphérique (en supprimant le pilote).
+
+3. Dans TXT-DIRECT : onglet 1 SOURCE (boîtier et entrée), puis ENREGISTRER, cassette en lecture.
+
+En cas de problème : onglet 4 JOURNAL → « Exporter le journal… », et envoie le fichier .txt.
+
+-------------------------------------------------------------------------------
+
+TXT-DIRECT para Windows (versão de teste)
+=========================================
+
+Captura das linhas VBI das cassetes VHS e extração do teletexto.
+Dispositivos: August VGB100, Hauppauge WinTV USB-Live 2 (este último ainda nunca foi testado).
+Windows 10 ou 11, 64 bits (PC Intel / AMD).
+
+1. Descomprime o zip (por exemplo em Documentos) e abre TXT-DIRECT.exe.
+   O Windows pode mostrar « O Windows protegeu o computador » (aplicação não assinada):
+   clica em « Mais informações » e depois « Executar mesmo assim ».
+
+2. Controlador USB (só uma vez por PC e por dispositivo): o TXT-DIRECT fala diretamente com o
+   dispositivo e precisa do controlador genérico WinUSB.
+   - Descarrega o Zadig: https://zadig.akeo.ie/ e abre-o.
+   - Menu Options: marca « List All Devices » e desmarca « Ignore Hubs or Composite Parents ».
+   - Na lista, escolhe o dispositivo marcado « (Composite Parent) »
+     (USB ID 1F4D 0102 para o VGB100, 2040 C200 para o USB-Live 2).
+   - Controlador: WinUSB, depois « Replace Driver ». Desliga e volta a ligar o dispositivo.
+   O software do fabricante deixará de ver o dispositivo. Para reverter: Gestor de dispositivos →
+   clique direito no dispositivo → Desinstalar dispositivo (apagando o controlador).
+
+3. No TXT-DIRECT: separador 1 FONTE (dispositivo e entrada), depois GRAVAR, com a cassete a tocar.
+
+Em caso de problema: separador 4 REGISTO → « Exportar o registo… » e envia o ficheiro .txt.
+
+-------------------------------------------------------------------------------
+
+TXT-DIRECT for Windows (test version)
+=====================================
+
+1. Unzip, run TXT-DIRECT.exe (SmartScreen: "More info" → "Run anyway").
+2. Install the WinUSB driver once with Zadig (https://zadig.akeo.ie/): Options → List All Devices,
+   untick "Ignore Hubs or Composite Parents", pick the "(Composite Parent)" device
+   (1F4D 0102 = VGB100, 2040 C200 = USB-Live 2), WinUSB → Replace Driver, then replug.
+3. Tab 1 SOURCE, then RECORD with the tape playing.
+Problems: tab 4 LOG → "Export the log…" and send the .txt file.

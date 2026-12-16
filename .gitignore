@@ -1,0 +1,38 @@
+# Environnements, dépendances et sorties de compilation (reconstruits par les scripts)
+tt-venv/
+python-standalone/
+app/build/
+windows/deps/
+windows/build/
+windows/dist/
+windows/res-dev/
+windows/bin/
+windows/app/node_modules/
+windows/app/bedstead.otf
+windows/app/icon.ico
+windows/app/icon.png
+node_modules/
+
+# Binaires compilés
+native/vgbcapture
+native/vgbnative
+native/vgbreset
+native/vgbvideo
+*.exe
+*.o
+
+# Captures, traces lourdes et fichiers de test
+*.vbi
+*.raw
+*.t42
+*.wav
+native/video-head.pcap
+native/seq.json
+native/err1.txt
+test-html/
+frame3.png
+
+# Sauvegardes et système
+*.bak*
+*.orig
+.DS_Store

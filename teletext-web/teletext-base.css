@@ -1,0 +1,151 @@
+/* Rendu télétexte « téléviseur » pour les pages HTML de vhs-teletext (teletext html).
+ * Grille 40 × 25, police Bedstead (générateur de caractères SAA5050, domaine public),
+ * 8 couleurs, double hauteur, clignotement, sous-pages en carrousel, format 4:3.
+ * Classes produites par vhs-teletext : .subpage .row .f0-.f7 (texte) .b0-.b7 (fond) .dh .fl .nx
+ */
+@font-face {
+  font-family: "Bedstead";
+  src: url("bedstead.otf") format("opentype");
+  font-display: block;
+}
+
+:root {
+  --tt-black:   #000000;
+  --tt-red:     #ff0000;
+  --tt-green:   #00ff00;
+  --tt-yellow:  #ffff00;
+  --tt-blue:    #0000ff;
+  --tt-magenta: #ff00ff;
+  --tt-cyan:    #00ffff;
+  --tt-white:   #ffffff;
+  /* 25 rangées doivent tenir en hauteur, et l'écran 4:3 (≈ 33,3 cellules de haut × 4/3) en largeur */
+  --tt-size: min(3.1vh, 2.45vw);
+  --tt-stretch: 1.3889;          /* 40 × 0,6 = 24 em de large → 33,33 em pour un 4:3 */
+  --room: #0d0d0f;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--room);
+}
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: "Bedstead", "Menlo", "Courier New", monospace;
+}
+
+/* L'écran : un seul .subpage visible à la fois (le JS gère le carrousel) */
+.subpage {
+  position: relative;
+  display: none;
+  box-sizing: content-box;
+  width: 24em;                   /* 40 colonnes × 0,6 em */
+  height: 25em;                  /* 25 rangées × 1 em */
+  padding: 1em 1.2em;            /* marge noire autour de l'image, comme sur un tube */
+  font-size: var(--tt-size);
+  line-height: 1;
+  background: var(--tt-black);
+  color: var(--tt-white);
+  white-space: pre;
+  transform: scaleX(var(--tt-stretch));
+  transform-origin: center;
+  /* -webkit-font-smoothing pour garder les gros pixels nets */
+  -webkit-font-smoothing: none;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  text-rendering: optimizeSpeed;
+}
+.subpage.current,
+body.no-js .subpage:first-of-type { display: block; }
+
+.row {
+  display: block;
+  height: 1em;
+  overflow: visible;
+}
+.row > span { display: inline; }
+
+/* Couleurs de premier plan */
+.f0 { color: var(--tt-black); }
+.f1 { color: var(--tt-red); }
+.f2 { color: var(--tt-green); }
+.f3 { color: var(--tt-yellow); }
+.f4 { color: var(--tt-blue); }
+.f5 { color: var(--tt-magenta); }
+.f6 { color: var(--tt-cyan); }
+.f7 { color: var(--tt-white); }
+
+/* Couleurs de fond */
+.b0 { background: var(--tt-black); }
+.b1 { background: var(--tt-red); }
+.b2 { background: var(--tt-green); }
+.b3 { background: var(--tt-yellow); }
+.b4 { background: var(--tt-blue); }
+.b5 { background: var(--tt-magenta); }
+.b6 { background: var(--tt-cyan); }
+.b7 { background: var(--tt-white); }
+
+/* Double hauteur : le glyphe s'étire sur la rangée suivante (masquée par le JS, comme sur un téléviseur) */
+.dh, .ds {
+  display: inline-block;
+  height: 1em;
+  vertical-align: top;
+  transform: scaleY(2);
+  transform-origin: top;
+}
+/* Double largeur / taille (niveau 2.5) */
+.dw, .ds { letter-spacing: 0.6em; }
+.row.dh-shadow { visibility: hidden; }
+
+/* Clignotement : rythme d'un téléviseur (≈ 1 s allumé / 1/3 s éteint) */
+.fl { animation: tt-flash 1.33s steps(1, end) infinite; }
+@keyframes tt-flash {
+  0%   { color: inherit; }
+  75%  { color: transparent; }
+}
+.f0.fl { animation-name: tt-flash-0; } .f1.fl { animation-name: tt-flash-1; }
+.f2.fl { animation-name: tt-flash-2; } .f3.fl { animation-name: tt-flash-3; }
+.f4.fl { animation-name: tt-flash-4; } .f5.fl { animation-name: tt-flash-5; }
+.f6.fl { animation-name: tt-flash-6; } .f7.fl { animation-name: tt-flash-7; }
+@keyframes tt-flash-0 { 0% { color: var(--tt-black); }   75% { color: transparent; } }
+@keyframes tt-flash-1 { 0% { color: var(--tt-red); }     75% { color: transparent; } }
+@keyframes tt-flash-2 { 0% { color: var(--tt-green); }   75% { color: transparent; } }
+@keyframes tt-flash-3 { 0% { color: var(--tt-yellow); }  75% { color: transparent; } }
+@keyframes tt-flash-4 { 0% { color: var(--tt-blue); }    75% { color: transparent; } }
+@keyframes tt-flash-5 { 0% { color: var(--tt-magenta); } 75% { color: transparent; } }
+@keyframes tt-flash-6 { 0% { color: var(--tt-cyan); }    75% { color: transparent; } }
+@keyframes tt-flash-7 { 0% { color: var(--tt-white); }   75% { color: transparent; } }
+
+/* Texte masqué (conceal) : révélé avec la touche « ? » */
+.cn, .conceal { color: transparent !important; }
+body.reveal .cn, body.reveal .conceal { color: inherit !important; }
+
+/* Barre d'état sous l'écran (numéro de page, sous-page, aide) */
+.tt-status {
+  margin-top: 1.6em;
+  font: 13px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color: #8a8a92;
+  letter-spacing: 0.02em;
+  text-align: center;
+  user-select: none;
+}
+.tt-status b { color: #d8d8de; font-weight: 600; }
+.tt-status kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid #3a3a42;
+  border-radius: 3px;
+  font: 11px/16px Menlo, monospace;
+  color: #b8b8c0;
+}
+.tt-status a { color: #b8b8c0; }
+
+@media print {
+  body { background: #fff; }
+  .subpage { display: block !important; transform: none; margin: 0 auto 2em; break-inside: avoid; }
+  .tt-status { display: none; }
+}

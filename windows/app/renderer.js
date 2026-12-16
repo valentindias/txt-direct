@@ -1,0 +1,700 @@
+// TXT-DIRECT pour Windows — interface et logique (équivalent de main.swift + ui.swift + live.swift sur Mac).
+// Capture : module natif vgbcapture(.exe) (libusb ; sous Windows, pilote WinUSB requis), images VBI brutes
+// sur sa sortie standard → fichier .vbi ; aperçu vidéo + son dans un fichier projeté en mémoire ;
+// télétexte décodé en direct par vhs-teletext (Python embarqué), affiché par teletext.js.
+'use strict';
+const { ipcRenderer } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { spawn } = require('child_process');
+const { TeletextStore, layoutPage, drawTeletext, ttChar, CHARSET_NAMES } = require('./teletext.js');
+
+const isWin = process.platform === 'win32';
+const FRAME = 51840;                    // image VBI : 36 lignes × 1440 octets
+let P = null;                           // chemins (ressources, dossiers système)
+
+// ---------- Réglages mémorisés ----------
+const prefs = JSON.parse(localStorage.getItem('prefs') || '{}');
+const pref = (k, d) => (k in prefs ? prefs[k] : d);
+const setPref = (k, v) => { prefs[k] = v; localStorage.setItem('prefs', JSON.stringify(prefs)); };
+
+// ---------- Langues ----------
+let lang = pref('lang', (navigator.language || 'fr').slice(0, 2) === 'pt' ? 2 : (navigator.language || 'fr').startsWith('fr') ? 0 : 1);
+const tr = (fr, en, pt) => [fr, en, pt][lang];
+const up = (s) => s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');   // Bedstead : capitales sans accents
+
+// ---------- Boîtiers ----------
+const DEVICES = [
+  { key: 'vgb100', label: 'August VGB100', usb: '1f4d:0102', chip: 'Conexant CX23102', untested: false },
+  { key: 'usblive2', label: 'Hauppauge WinTV USB-Live 2', usb: '2040:c200', chip: 'Conexant CX23102', untested: true },
+];
+const INPUTS = [{ v: 0, l: () => 'Composite' }, { v: 1, l: () => tr('S-Vidéo', 'S-Video', 'S-Vídeo') }];
+
+// ---------- État ----------
+const S = {
+  tab: pref('tab', 'source'), device: pref('device', 'vgb100'), input: pref('input', 0),
+  outFolder: pref('outFolder', null), liveDecode: pref('liveDecode', true), preview: pref('preview', true),
+  muted: pref('muted', false), gpu: pref('gpu', true), keepRaw: pref('keepRaw', true), makeSquash: pref('makeSquash', true),
+  makeHTML: pref('makeHTML', true), charset: pref('charset', -1),
+  plugged: new Map(),                   // clé → { status, speed }
+  capturing: false, ready: false, captureStart: 0, captureFile: null, proc: null, stopping: false,
+  frames: 0, usbErr: 0, vidErr: 0, bytes: 0, rate: 0, samples: [],
+  file: null, html: null,               // fichier courant (.vbi ou .t42) et dossier HTML produit
+  store: new TeletextStore(), page: 0x100, sub: 0, entry: '', reveal: false, userChose: false,
+  pages: [], decoding: false, log: [],
+};
+
+// ---------- Journal ----------
+function say(fr, en, pt, error = false) {
+  const line = { d: new Date(), texts: [fr, en ?? fr, pt ?? fr], error };
+  S.log.push(line);
+  if (S.log.length > 2000) S.log.shift();
+  appendLog(line);
+}
+function appendLog(l) {
+  const el = document.getElementById('log');
+  const div = document.createElement('div');
+  if (l.error) div.className = 'e';
+  div.innerHTML = `<span class="t">${l.d.toLocaleTimeString()}</span>`;
+  div.appendChild(document.createTextNode(l.texts[lang]));
+  el.appendChild(div);
+  if (S.tab === 'log') document.getElementById('tabbody').scrollTop = 1e9;
+}
+function renderLog() { document.getElementById('log').innerHTML = ''; S.log.forEach(appendLog); }
+async function exportLog() {
+  const r = await ipcRenderer.invoke('save-dialog', { defaultPath: `txt-direct-journal-${stamp()}.txt` });
+  if (r.canceled || !r.filePath) return;
+  const head = [`TXT-DIRECT ${P.version} — ${os.type()} ${os.release()} ${os.arch()} — ${new Date().toISOString()}`,
+    `Boîtier choisi : ${S.device}, entrée ${S.input}, branchés : ${JSON.stringify([...S.plugged])}`, ''];
+  fs.writeFileSync(r.filePath, head.concat(S.log.map((l) => `${l.d.toISOString()} ${l.error ? '!' : ' '} ${l.texts[0]}`)).join('\r\n'));
+  say(`Journal exporté : ${r.filePath}`, `Log exported: ${r.filePath}`, `Registo exportado: ${r.filePath}`);
+}
+
+// ---------- Utilitaires ----------
+const $ = (id) => document.getElementById(id);
+const stamp = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}`; };
+const fmtDur = (s) => { s = Math.round(s); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+const fmtBytes = (b) => (b < 1e6 ? `${(b / 1e3).toFixed(0)} ko` : b < 1e9 ? `${(b / 1e6).toFixed(1)} Mo` : `${(b / 1e9).toFixed(2)} Go`);
+const hex3 = (p) => p.toString(16).toUpperCase().padStart(3, '0');
+function lines(stream, cb) {
+  let buf = '';
+  stream.setEncoding('utf8');
+  stream.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { cb(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); } });
+}
+const capBin = () => path.join(P.res, 'bin', isWin ? 'vgbcapture.exe' : 'vgbcapture');
+const seqDir = () => path.join(P.res, 'vgb');
+
+// Décodeur vhs-teletext (Python embarqué)
+function decoder(args, opts = {}) {
+  const d = path.join(P.res, 'decoder');
+  const py = isWin ? path.join(d, 'python', 'python.exe') : path.join(d, 'python', 'bin', 'python3');
+  const env = { ...process.env, PYTHONPATH: path.join(d, 'site-packages'), PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' };
+  delete env.PYTHONHOME;
+  return spawn(py, ['-s', path.join(d, 'run_teletext.py'), ...args], { env, windowsHide: true, ...opts });
+}
+
+// ---------- Détection des boîtiers ----------
+let listing = false;
+function scanDevices() {
+  if (S.capturing || listing) return;
+  listing = true;
+  const p = spawn(capBin(), ['--list'], { windowsHide: true });
+  let out = '';
+  p.stdout.on('data', (d) => (out += d));
+  p.on('error', (e) => { listing = false; say(`Module de capture introuvable : ${e.message}`, `Capture module not found: ${e.message}`, `Módulo de captura não encontrado: ${e.message}`, true); });
+  p.on('close', () => {
+    listing = false;
+    const now = new Map();
+    for (const l of out.split(/\r?\n/)) { const m = l.match(/^DEV (\S+) (\S+) (-?\d+)/); if (m) now.set(m[1], { status: m[2], speed: +m[3] }); }
+    for (const [k, v] of now) {
+      const before = S.plugged.get(k), d = DEVICES.find((x) => x.key === k);
+      if (!before) {
+        say(`Boîtier ${d.label} branché.`, `${d.label} connected.`, `${d.label} ligado.`);
+        if (v.status === 'nodriver') say(`${d.label} : pilote WinUSB absent — voir l'onglet Source.`, `${d.label}: WinUSB driver missing — see the Source tab.`, `${d.label}: controlador WinUSB em falta — ver o separador Fonte.`, true);
+        if (v.speed === 2) say('Boîtier connecté en USB 1.1 : utilise un port USB 2.0.', 'Device connected at USB 1.1: use a USB 2.0 port.', 'Dispositivo ligado em USB 1.1: usa uma porta USB 2.0.', true);
+        if (!S.plugged.has(S.device) && k !== S.device) { S.device = k; setPref('device', k); say(`${d.label} sélectionné.`, `${d.label} selected.`, `${d.label} selecionado.`);
+          if (d.untested) say('Ce boîtier n\'a pas encore été essayé avec TXT-DIRECT : signale tout problème (image, son, télétexte).', 'This device has not been tried with TXT-DIRECT yet: report any problem (picture, sound, teletext).', 'Este dispositivo ainda não foi testado com o TXT-DIRECT: comunica qualquer problema (imagem, som, teletexto).', true); }
+      } else if (before.status !== v.status && v.status === 'ok') say(`${d.label} : pilote prêt.`, `${d.label}: driver ready.`, `${d.label}: controlador pronto.`);
+    }
+    for (const k of S.plugged.keys()) if (!now.has(k)) { const d = DEVICES.find((x) => x.key === k); say(`Boîtier ${d.label} débranché.`, `${d.label} disconnected.`, `${d.label} desligado.`, true); }
+    S.plugged = now;
+    renderSource(); renderRec();
+  });
+}
+const devState = () => S.plugged.get(S.device);
+
+// ---------- Capture ----------
+function uniquePath(dir, name, ext) {
+  let p = path.join(dir, name + ext), n = 2;
+  while (fs.existsSync(p)) p = path.join(dir, `${name}-${n++}${ext}`);
+  return p;
+}
+
+function startCapture() {
+  if (S.capturing) return;
+  const st = devState();
+  if (!st) return say('Boîtier non branché.', 'Device not connected.', 'Dispositivo não ligado.', true);
+  if (st.status === 'nodriver') return say('Installe d\'abord le pilote WinUSB (onglet Source).', 'Install the WinUSB driver first (Source tab).', 'Instala primeiro o controlador WinUSB (separador Fonte).', true);
+  let name = ($('capName').value || '').trim() || `cassette-${stamp()}`;
+  name = name.replace(/[\\/:*?"<>|]/g, '-');
+  fs.mkdirSync(S.outFolder, { recursive: true });
+  const vbiPath = uniquePath(S.outFolder, name, '.vbi');
+  const out = fs.createWriteStream(vbiPath);
+  const shmPath = S.preview ? path.join(P.temp, `txt-direct-apercu-${process.pid}.shm`) : '';
+  const proc = spawn(capBin(), [seqDir(), String(S.input), '0', shmPath, S.device], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  Object.assign(S, { capturing: true, ready: false, stopping: false, proc, captureFile: vbiPath, captureStart: Date.now(), frames: 0, usbErr: 0, vidErr: 0, bytes: 0, rate: 0, samples: [], shmPath });
+  S.lastFrame = null;
+  resetTeletext(new TeletextStore());
+  S.file = vbiPath; S.html = null;
+  say(`Capture démarrée : ${vbiPath}`, `Capture started: ${vbiPath}`, `Captura iniciada: ${vbiPath}`);
+  proc.on('error', (e) => say(`Module de capture : ${e.message}`, `Capture module: ${e.message}`, `Módulo de captura: ${e.message}`, true));
+  // images VBI → fichier, avec contre-pression
+  let tail = Buffer.alloc(0);
+  proc.stdout.on('data', (d) => {
+    S.bytes += d.length;
+    tail = Buffer.concat([tail, d]);
+    if (tail.length >= FRAME) { const n = Math.floor(tail.length / FRAME); S.lastFrame = tail.subarray((n - 1) * FRAME, n * FRAME); tail = tail.subarray(n * FRAME); }
+    if (!out.write(d)) { proc.stdout.pause(); out.once('drain', () => proc.stdout.resume()); }
+  });
+  lines(proc.stderr, helperSaid);
+  proc.on('close', (code) => { out.end(() => captureEnded(code)); });
+  if (S.liveDecode) startDecoder(vbiPath, true);
+  renderAll();
+}
+
+function stopCapture() {
+  if (!S.capturing || !S.proc || S.stopping) return;
+  S.stopping = true;
+  try { S.proc.stdin.write('q\n'); } catch (_) { /* déjà fermé */ }
+  if (!isWin) S.proc.kill('SIGINT');
+  setTimeout(() => { if (S.capturing && S.proc) S.proc.kill(); }, 8000);   // filet de sécurité
+  renderRec();
+}
+
+function helperSaid(line) {
+  const p = line.split(' ');
+  switch (p[0]) {
+    case 'READY':
+      S.ready = true;
+      say('Flux VBI démarré.', 'VBI stream started.', 'Fluxo VBI iniciado.');
+      if (S.shmPath) startLive(S.shmPath);
+      break;
+    case 'STAT':
+      S.frames = +p[1] || 0;
+      if (p.length >= 5) S.usbErr = (+p[3] || 0) + (+p[4] || 0);
+      if (p.length >= 7) S.vidErr = +p[6] || 0;
+      break;
+    case 'ERR': {
+      const what = p.slice(1).join(' ');
+      const msg = {
+        busy: ['Boîtier occupé par un autre programme (ou bloqué) : ferme-le, ou débranche puis rebranche le boîtier.', 'Device in use by another program (or locked): close it, or unplug and replug the device.', 'Dispositivo ocupado por outro programa (ou bloqueado): fecha-o, ou desliga e volta a ligar o dispositivo.'],
+        nodevice: ['Boîtier introuvable.', 'Device not found.', 'Dispositivo não encontrado.'],
+        unplugged: ['Capture interrompue : le boîtier a été débranché.', 'Capture interrupted: the device was unplugged.', 'Captura interrompida: o dispositivo foi desligado.'],
+        init: ['Échec de l\'initialisation du boîtier.', 'Device initialisation failed.', 'Falha na inicialização do dispositivo.'],
+      }[p[1]];
+      if (msg) say(...msg, true); else say(`Erreur du module de capture : ${what}`, `Capture module error: ${what}`, `Erro do módulo de captura: ${what}`, true);
+      break;
+    }
+    case 'WARN': say(line.slice(5), null, null, true); break;
+    case 'INFO': say(line.slice(5)); break;
+    case 'END': break;
+    default: if (line.trim()) say(line);
+  }
+}
+
+function captureEnded(code) {
+  if (!S.capturing) return;
+  stopLive();
+  const secs = (Date.now() - S.captureStart) / 1000;
+  S.capturing = false; S.ready = false; S.proc = null;
+  say(`Capture terminée (${fmtDur(secs)}, ${S.frames} images VBI, code ${code}).`, `Capture finished (${fmtDur(secs)}, ${S.frames} VBI frames, code ${code}).`, `Captura terminada (${fmtDur(secs)}, ${S.frames} imagens VBI, código ${code}).`, code !== 0 && code !== null);
+  if (S.dec) S.dec.finish();            // le décodeur termine le fichier, puis version corrigée + HTML
+  $('capName').value = `cassette-${stamp()}`;
+  renderAll();
+  setTimeout(scanDevices, 1500);
+}
+
+// ---------- Décodage ----------
+// Suit le fichier .vbi (qui grossit pendant la capture) et l'envoie au décodeur par paquets d'images,
+// en respectant la contre-pression ; repli automatique sur le processeur si OpenCL échoue au démarrage.
+function startDecoder(vbiPath, live) {
+  const base = vbiPath.replace(/\.vbi$/i, '');
+  const t42Path = base + '.t42';
+  let gpu = S.gpu, pos = 0, done = false, total = 0, packetsOut = 0, proc, timer, out;
+  const job = { finish() { done = true; }, t42Path, base };
+  S.dec = job; S.decoding = true;
+  const launch = () => {
+    pos = 0; packetsOut = 0;
+    out = fs.createWriteStream(t42Path);
+    proc = decoder(['deconvolve', '-c', 'cx231xx', gpu ? '-O' : '-C', '-t', '8', '--no-progress', '-']);
+    let err = '';
+    proc.stderr.setEncoding('utf8');
+    proc.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-10000); });
+    proc.stdout.on('data', (d) => { out.write(d); packetsOut += d.length / 42; S.store.feed(d); });
+    proc.stdin.on('error', () => {});
+    proc.on('error', (e) => say(`Décodeur introuvable : ${e.message}`, `Decoder not found: ${e.message}`, `Descodificador não encontrado: ${e.message}`, true));
+    proc.on('close', (code) => {
+      clearInterval(timer);
+      out.end();
+      if (code !== 0 && gpu && packetsOut === 0) {
+        const first = (err.match(/(\w*Error[^\n]*)/) || [, 'OpenCL'])[1];
+        say(`Carte graphique indisponible (${first}) — décodage sur le processeur, plus lent.`, `GPU unavailable (${first}) — decoding on the CPU, slower.`, `GPU indisponível (${first}) — descodificação no processador, mais lenta.`, true);
+        gpu = false; launch(); return;
+      }
+      if (code !== 0) say(`Décodeur arrêté (code ${code}) : ${err.split('\n').filter(Boolean).slice(-1)[0] || ''}`, null, null, true);
+      S.decoding = false;
+      finishExtraction(job, code === 0);
+    });
+    let busy = false;
+    timer = setInterval(() => {
+      if (busy) return;
+      let size = 0;
+      try { size = fs.statSync(vbiPath).size; } catch (_) { return; }
+      total = size;
+      const avail = Math.floor((size - pos) / FRAME) * FRAME;
+      if (avail <= 0) { if (done || !live) { clearInterval(timer); proc.stdin.end(); } return; }
+      const n = Math.min(avail, FRAME * 100);
+      const buf = Buffer.alloc(n);
+      const fd = fs.openSync(vbiPath, 'r');
+      fs.readSync(fd, buf, 0, n, pos); fs.closeSync(fd);
+      pos += n;
+      job.progress = total ? pos / total : 0;
+      if (!proc.stdin.write(buf)) { busy = true; proc.stdin.once('drain', () => (busy = false)); }
+    }, live ? 250 : 20);
+  };
+  if (!live) done = true;
+  launch();
+  return job;
+}
+
+function finishExtraction(job, ok) {
+  if (!ok) { renderAll(); return; }
+  const sq = job.base + '-squash.t42', htmlDir = job.base + '-html';
+  const steps = [];
+  if (S.makeSquash || S.makeHTML) steps.push(() => runStep(['squash', job.t42Path], sq, tr('Version corrigée…', 'Corrected version…', 'Versão corrigida…')));
+  if (S.makeHTML) steps.push(() => { fs.rmSync(htmlDir, { recursive: true, force: true }); fs.mkdirSync(htmlDir, { recursive: true });
+    return runStep(['html', htmlDir, sq], null, tr('Pages HTML…', 'HTML pages…', 'Páginas HTML…')).then(() => { installWeb(htmlDir); S.html = htmlDir; }); });
+  let chain = Promise.resolve();
+  for (const s of steps) chain = chain.then(s);
+  chain.then(() => {
+    if (!S.makeSquash && fs.existsSync(sq) && S.makeHTML) fs.rmSync(sq, { force: true });
+    if (!S.keepRaw && fs.existsSync(sq)) fs.rmSync(job.t42Path, { force: true });
+    say(`Télétexte extrait : ${S.store.pageList().length} pages.`, `Teletext extracted: ${S.store.pageList().length} pages.`, `Teletexto extraído: ${S.store.pageList().length} páginas.`);
+    $('progText').textContent = '';
+    renderAll();
+  }).catch((e) => say(`Échec de l'extraction : ${e}`, `Extraction failed: ${e}`, `Falha na extração: ${e}`, true));
+}
+
+function runStep(args, outFile, label) {
+  $('progText').textContent = label;
+  return new Promise((resolve, reject) => {
+    const p = decoder(args);
+    const out = outFile ? fs.createWriteStream(outFile) : null;
+    if (out) p.stdout.pipe(out); else p.stdout.resume();
+    let err = '';
+    p.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-10000); });
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 ? (out ? out.on('close', resolve) : resolve()) : reject(`${args[0]} : code ${code} ${err.split('\n').filter(Boolean).slice(-1)[0] || ''}`)));
+  });
+}
+
+/** Rendu « téléviseur » des pages HTML (équivalent de teletext-web/install.sh). */
+function installWeb(dir) {
+  const src = path.join(P.res, 'teletext-web');
+  for (const f of ['teletext-base.css', 'teletext.css', 'teletext-noscanlines.css', 'cssswitch.js', 'bedstead.otf']) fs.copyFileSync(path.join(src, f), path.join(dir, f));
+  const pages = fs.readdirSync(dir).filter((f) => f.endsWith('.html') && f !== 'index.html').map((f) => f.slice(0, -5)).sort();
+  fs.writeFileSync(path.join(dir, 'pages.js'), `window.TT_PAGES = [${pages.map((p) => `"${p}"`).join(',')}];`);
+  fs.writeFileSync(path.join(dir, 'index.html'), ['<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Télétexte — sommaire</title>',
+    '<link rel="stylesheet" href="teletext-base.css"><style>',
+    'body{justify-content:flex-start;padding:6vh 16px;overflow:auto;font:15px/1.5 "Segoe UI",Arial,sans-serif;color:#c8c8d0}',
+    'h1{font:400 28px "Bedstead",monospace;color:#ffff00;margin:0 0 .3em}p{margin:0 0 1.4em;color:#8a8a92}',
+    'ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;width:min(720px,100%)}',
+    'a{display:block;padding:12px 0;text-align:center;background:#000;border:1px solid #26262c;border-radius:6px;color:#00ffff;font:22px "Bedstead",monospace;text-decoration:none}',
+    'a:hover,a:focus{border-color:#00ffff;outline:none}</style></head><body>',
+    `<h1>Télétexte</h1><p>${pages.length} pages décodées — ${path.basename(dir)}</p><ul>`,
+    ...pages.map((p) => `<li><a href="${p}.html">${p}</a></li>`), '</ul></body></html>'].join('\n'));
+}
+
+// Ouvrir un fichier existant
+async function openFile() {
+  const r = await ipcRenderer.invoke('open-dialog', { properties: ['openFile'], defaultPath: S.outFolder, filters: [{ name: 'VBI / T42', extensions: ['vbi', 't42'] }] });
+  if (r.canceled || !r.filePaths[0]) return;
+  loadFile(r.filePaths[0]);
+}
+function loadFile(f) {
+  S.file = f;
+  const base = f.replace(/(-squash)?\.(vbi|t42)$/i, '');
+  S.html = fs.existsSync(path.join(base + '-html', 'index.html')) ? base + '-html' : null;
+  const sq = base + '-squash.t42', raw = base + '.t42';
+  const t42 = f.endsWith('.t42') ? f : fs.existsSync(raw) ? raw : fs.existsSync(sq) ? sq : null;
+  const store = new TeletextStore(t42 && t42.endsWith('-squash.t42') ? 1 : 2);
+  if (t42) store.feed(fs.readFileSync(t42));
+  resetTeletext(store);
+  say(`Fichier ouvert : ${f}${t42 ? '' : tr(' (pas encore extrait)', ' (not extracted yet)', ' (ainda não extraído)')}`, `File opened: ${f}`, `Ficheiro aberto: ${f}`);
+  renderAll();
+}
+function extract() {
+  if (!S.file || !S.file.endsWith('.vbi') || S.decoding || S.capturing) return;
+  resetTeletext(new TeletextStore());
+  say(`Extraction : ${S.file}`, `Extracting: ${S.file}`, `Extração: ${S.file}`);
+  startDecoder(S.file, false);
+  renderAll();
+}
+
+// ---------- Aperçu vidéo + son (fichier projeté en mémoire écrit par le module) ----------
+// En-tête : magic@0 version@4 vw@8 vh@12 nslots@16 slot_bytes@20 vseq(u64)@24 arate@32 achannels@36 acap@40 aoffset@44 awrite(u64)@48
+const MAGIC = 0x31445854;
+let live = null;
+function startLive(p) {
+  stopLive();
+  let fd;
+  try { fd = fs.openSync(p, 'r'); } catch (e) { say(`Aperçu indisponible : ${e.message}`, `Preview unavailable: ${e.message}`, `Pré-visualização indisponível: ${e.message}`, true); return; }
+  const hdr = Buffer.alloc(64);
+  fs.readSync(fd, hdr, 0, 64, 0);
+  if (hdr.readUInt32LE(0) !== MAGIC) { fs.closeSync(fd); setTimeout(() => S.capturing && startLive(p), 300); return; }
+  const L = { fd, hdr, vw: hdr.readUInt32LE(8), vh: hdr.readUInt32LE(12), nslots: hdr.readUInt32LE(16), slotBytes: hdr.readUInt32LE(20),
+    acap: hdr.readUInt32LE(40), aoffset: hdr.readUInt32LE(44), shown: 0n, aread: -1n, running: true };
+  L.frame = Buffer.alloc(L.vw * L.vh * 4);
+  const cv = $('video'); cv.width = L.vw; cv.height = L.vh;
+  const ctx = cv.getContext('2d');
+  L.img = ctx.createImageData(L.vw, L.vh);
+  live = L;
+  startAudio(L);
+  const tick = () => {
+    if (!L.running) return;
+    try {
+      fs.readSync(fd, hdr, 0, 64, 0);
+      if (hdr.readUInt32LE(0) === MAGIC) {
+        const seq = hdr.readBigUInt64LE(24);
+        if (seq !== L.shown && seq > 0n) {
+          L.shown = seq;
+          fs.readSync(fd, L.frame, 0, L.frame.length, 4096 + Number(seq % BigInt(L.nslots)) * L.slotBytes);
+          const s = L.frame, d = L.img.data;
+          for (let i = 0; i < s.length; i += 4) { d[i] = s[i + 2]; d[i + 1] = s[i + 1]; d[i + 2] = s[i]; d[i + 3] = 255; }   // BGRA → RGBA
+          ctx.putImageData(L.img, 0, 0);
+          $('vidph').style.display = 'none';
+        }
+        pumpAudio(L);
+      }
+    } catch (_) { /* fichier en cours de suppression */ }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function stopLive() {
+  if (!live) return;
+  live.running = false;
+  try { fs.closeSync(live.fd); } catch (_) {}
+  stopAudio();
+  live = null;
+  const ctx = $('video').getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, $('video').width, $('video').height);
+}
+
+// Son : AudioWorklet alimenté par l'anneau (S16LE 48 kHz stéréo), ≈ 120 ms de marge, recalage au-delà de 400 ms
+let audio = null;
+const WORKLET = `
+class Ring extends AudioWorkletProcessor {
+  constructor() { super(); this.q = []; this.off = 0; this.queued = 0;
+    this.port.onmessage = (e) => { if (e.data === 'flush') { this.q = []; this.queued = 0; this.off = 0; return; }
+      this.q.push(e.data); this.queued += e.data.length / 2;
+      while (this.queued > 48000 * 0.4) { const b = this.q.shift(); this.queued -= (b.length - this.off) / 2; this.off = 0; } }; }
+  process(_i, outputs) {
+    const L = outputs[0][0], R = outputs[0][1] || outputs[0][0];
+    for (let i = 0; i < L.length; i++) {
+      if (!this.q.length) { L[i] = 0; R[i] = 0; continue; }
+      const b = this.q[0]; L[i] = b[this.off]; R[i] = b[this.off + 1]; this.off += 2; this.queued--;
+      if (this.off >= b.length) { this.q.shift(); this.off = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('ring', Ring);`;
+async function startAudio(L) {
+  try {
+    const ac = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+    await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
+    const node = new AudioWorkletNode(ac, 'ring', { outputChannelCount: [2] });
+    const gain = ac.createGain(); gain.gain.value = S.muted ? 0 : 1;
+    node.connect(gain).connect(ac.destination);
+    audio = { ac, node, gain, buf: Buffer.alloc(48000 * 4) };
+  } catch (e) { say(`Son de l'aperçu indisponible : ${e.message}`, `Preview sound unavailable: ${e.message}`, `Som da pré-visualização indisponível: ${e.message}`, true); }
+}
+function pumpAudio(L) {
+  if (!audio) return;
+  const w = L.hdr.readBigUInt64LE(48), cap = BigInt(L.acap);
+  if (L.aread < 0n || w < L.aread || w - L.aread > cap / 2n) { L.aread = w > 23040n ? (w - 23040n) & ~3n : 0n; audio.node.port.postMessage('flush'); }  // 120 ms de marge
+  let n = Number(w - L.aread) & ~3;
+  if (n < 4) return;
+  n = Math.min(n, audio.buf.length);
+  const off = Number(L.aread % cap), first = Math.min(n, L.acap - off);
+  fs.readSync(L.fd, audio.buf, 0, first, L.aoffset + off);
+  if (first < n) fs.readSync(L.fd, audio.buf, first, n - first, L.aoffset);
+  const f = new Float32Array(n / 2);
+  for (let i = 0; i < f.length; i++) f[i] = audio.buf.readInt16LE(i * 2) / 32768;
+  audio.node.port.postMessage(f, [f.buffer]);
+  L.aread += BigInt(n);
+}
+function stopAudio() { if (audio) { audio.ac.close(); audio = null; } }
+
+// ---------- Télétexte ----------
+function resetTeletext(store) {
+  S.store = store; S.pages = []; S.lastVersion = -1; S.sub = 0; S.entry = ''; S.userChose = false;
+  S.page = pref('startPage', 0x100);
+}
+function currentInfo() { return S.pages.find((p) => p.page === S.page); }
+function refreshTeletext() {
+  if (S.store.version === S.lastVersion) return;
+  S.lastVersion = S.store.version;
+  S.pages = S.store.pageList();
+  if (!S.userChose && S.pages.length && !currentInfo()) { S.page = (S.pages.find((p) => p.page === 0x100) || S.pages[0]).page; S.sub = 0; }
+  renderPages(); drawTT();
+  const b = S.store.broadcast();
+  $('bcast').textContent = [b.status, b.date && (b.hasTime ? b.date.toLocaleString() : b.date.toLocaleDateString())].filter(Boolean).join(' · ');
+}
+function ttGrid() {
+  const info = currentInfo();
+  if (!info || !info.subs.length) return null;
+  const sub = info.subs[Math.min(S.sub, info.subs.length - 1)];
+  const d = S.store.render(S.page, sub);
+  if (!d) return null;
+  const shown = S.entry ? S.entry.padEnd(3, '-') : hex3(S.page);
+  return { grid: layoutPage(d, ` P${shown}  `), national: S.charset >= 0 ? S.charset : d.national };
+}
+function drawTT() {
+  const cv = $('tt'), ctx = cv.getContext('2d');
+  const r = ttGrid();
+  const flashOn = Math.floor(Date.now() / 500) % 2 === 0;
+  drawTeletext(ctx, cv.width, cv.height, r && r.grid, r ? r.national : 0, S.reveal, flashOn);
+  const ph = $('ttph');
+  ph.style.display = r ? 'none' : 'flex';
+  if (!r) ph.querySelector('.s').textContent = S.pages.length
+    ? tr(`Page ${hex3(S.page)} non reçue.`, `Page ${hex3(S.page)} not received.`, `Página ${hex3(S.page)} não recebida.`)
+    : tr('Pas de signal télétexte.\n\nEnregistre une source,\nou ouvre un fichier .vbi.', 'No teletext signal.\n\nRecord a source,\nor open a .vbi file.', 'Sem sinal de teletexto.\n\nGrava uma fonte,\nou abre um ficheiro .vbi.');
+  $('hReq').textContent = 'P' + (S.entry ? S.entry.padEnd(3, '-') : hex3(S.page));
+  $('hReq').className = S.entry ? 'c-yellow' : '';
+  $('hPage').textContent = hex3(S.page);
+}
+function go(page) { S.page = page; S.sub = 0; S.entry = ''; S.userChose = true; renderPages(); drawTT(); }
+function stepPage(d) {
+  if (!S.pages.length) return;
+  let i = S.pages.findIndex((p) => p.page === S.page);
+  i = i < 0 ? (d > 0 ? 0 : S.pages.length - 1) : (i + d + S.pages.length) % S.pages.length;
+  go(S.pages[i].page);
+}
+function stepSub(d) { const info = currentInfo(); if (!info || info.subs.length < 2) return; S.sub = (S.sub + d + info.subs.length) % info.subs.length; drawTT(); }
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.ctrlKey || e.metaKey) { const n = +e.key; if (n >= 1 && n <= 5) { setTab(TABS[n - 1].id); e.preventDefault(); } return; }
+  if (/^[0-9]$/.test(e.key)) {
+    if (!S.entry && (e.key === '0' || e.key === '9')) return;
+    S.entry += e.key;
+    if (S.entry.length === 3) { const p = parseInt(S.entry, 16); S.entry = ''; go(p); } else drawTT();
+  } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') stepPage(1);
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') stepPage(-1);
+  else if (e.key === 'r' || e.key === 'R' || e.key === '?') { S.reveal = !S.reveal; drawTT(); }
+  else if (e.key === 'Escape') { S.entry = ''; drawTT(); }
+});
+
+// ---------- Interface ----------
+const TABS = [
+  { id: 'source', c: 'var(--cyan)', t: () => tr('Source', 'Source', 'Fonte') },
+  { id: 'capture', c: 'var(--green)', t: () => 'Capture' },
+  { id: 'teletext', c: 'var(--yellow)', t: () => tr('Télétexte', 'Teletext', 'Teletexto') },
+  { id: 'log', c: 'var(--magenta)', t: () => tr('Journal', 'Log', 'Registo') },
+  { id: 'settings', c: 'var(--red)', t: () => tr('Paramètres', 'Settings', 'Definições') },
+];
+function setTab(id) { S.tab = id; setPref('tab', id); renderTabs(); if (id === 'log') $('tabbody').scrollTop = 1e9; }
+function renderTabs() {
+  $('tabs').innerHTML = '';
+  TABS.forEach((t, i) => {
+    const on = t.id === S.tab;
+    const el = document.createElement('div');
+    el.className = 'tab' + (on ? ' on' : '');
+    el.innerHTML = `<span class="n" style="background:${t.c}">${i + 1}</span><span class="l" style="${on ? `background:${t.c}` : `color:${t.c}`}">${up(t.t())}</span>`;
+    el.onclick = () => setTab(t.id);
+    $('tabs').appendChild(el);
+  });
+  document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.id === 'pane-' + S.tab));
+}
+function setCheck(id, on) { $(id).classList.toggle('on', on); $(id).querySelector('.box').classList.toggle('on', on); }
+function bindCheck(id, key) { $(id).onclick = () => { S[key] = !S[key]; setPref(key, S[key]); renderAll(); }; }
+
+function renderSource() {
+  const box = $('devs'); box.innerHTML = '';
+  for (const d of DEVICES) {
+    const st = S.plugged.get(d.key), sel = d.key === S.device;
+    const [txt, bg, fg] = !st ? [tr('Absent', 'Missing', 'Ausente'), 'var(--red)', '#fff']
+      : st.status === 'nodriver' ? [tr('Pilote', 'Driver', 'Controlador'), 'var(--red)', '#fff']
+      : st.status === 'busy' ? [tr('Occupé', 'Busy', 'Ocupado'), 'var(--red)', '#fff']
+      : st.speed === 2 ? ['USB 1.1', 'var(--yellow)', '#000'] : [tr('Prêt', 'Ready', 'Pronto'), 'var(--green)', '#000'];
+    const el = document.createElement('div');
+    el.className = 'dev' + (sel ? ' sel' : '');
+    el.innerHTML = `<span class="box c-cyan ${sel ? 'on' : ''}"></span><div style="display:flex;flex-direction:column;gap:3px">
+      <div style="display:flex;gap:10px;align-items:center"><span style="font-size:16px">${d.label}</span><span class="chip" style="background:${bg};color:${fg}">${up(txt)}</span>
+      ${d.untested ? `<span class="chip" style="background:var(--yellow);color:#000">${up(tr('Non testé', 'Untested', 'Não testado'))}</span>` : ''}</div>
+      <span class="c-dim" style="font-size:12px">${d.chip} · USB ${d.usb}</span></div>`;
+    el.onclick = () => { if (S.capturing) return; S.device = d.key; setPref('device', d.key); renderAll(); };
+    box.appendChild(el);
+  }
+  const st = devState(), h = $('drvhelp');
+  if (st && st.status === 'nodriver') {
+    const d = DEVICES.find((x) => x.key === S.device);
+    h.innerHTML = `<div class="alert"><div class="c-red h">${up(tr('Pilote WinUSB à installer (une seule fois)', 'WinUSB driver to install (once)', 'Controlador WinUSB a instalar (uma vez)'))}</div><ol class="steps">${[
+      tr('Télécharge et lance Zadig (bouton ci-dessous).', 'Download and run Zadig (button below).', 'Descarrega e abre o Zadig (botão abaixo).'),
+      tr('Menu Options : coche « List All Devices » et décoche « Ignore Hubs or Composite Parents ».', 'Options menu: tick “List All Devices” and untick “Ignore Hubs or Composite Parents”.', 'Menu Options: marca « List All Devices » e desmarca « Ignore Hubs or Composite Parents ».'),
+      tr(`Choisis « ${d.label.split(' ').pop()} (Composite Parent) » — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Pick “${d.label.split(' ').pop()} (Composite Parent)” — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Escolhe « ${d.label.split(' ').pop()} (Composite Parent) » — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`),
+      tr('Pilote cible : WinUSB, puis « Replace Driver ». Débranche et rebranche le boîtier.', 'Target driver: WinUSB, then “Replace Driver”. Unplug and replug the device.', 'Controlador: WinUSB, depois « Replace Driver ». Desliga e volta a ligar o dispositivo.'),
+    ].map((s) => `<li>${s}</li>`).join('')}</ol><div class="hint">${tr('Le logiciel du fabricant ne verra plus le boîtier ; pour revenir en arrière : Gestionnaire de périphériques → désinstaller le périphérique (avec son pilote).', 'The manufacturer software will no longer see the device; to undo: Device Manager → uninstall the device (with its driver).', 'O software do fabricante deixará de ver o dispositivo; para reverter: Gestor de dispositivos → desinstalar o dispositivo (com o controlador).')}</div>
+      <div><button class="btn red" id="zadig2">Zadig</button></div></div>`;
+    $('zadig2').onclick = () => ipcRenderer.invoke('open-external', 'https://zadig.akeo.ie/');
+  } else if (!st) h.innerHTML = `<div class="hint c-yellow">${tr('Branche le boîtier sur un port USB du PC : il sera détecté automatiquement.', 'Plug the device into a USB port on the PC: it will be detected automatically.', 'Liga o dispositivo a uma porta USB do PC: será detetado automaticamente.')}</div>`;
+  else if (st.status === 'busy') h.innerHTML = `<div class="hint c-red">${tr('Boîtier utilisé par un autre programme : ferme-le, ou débranche puis rebranche le boîtier.', 'Device used by another program: close it, or unplug and replug the device.', 'Dispositivo usado por outro programa: fecha-o, ou desliga e volta a ligar o dispositivo.')}</div>`;
+  else h.innerHTML = '';
+  const ib = $('inputs'); ib.innerHTML = '';
+  for (const i of INPUTS) {
+    const b = document.createElement('button');
+    b.className = 'btn' + (S.input === i.v ? ' on' : ''); b.textContent = up(i.l()); b.disabled = S.capturing;
+    b.onclick = () => { S.input = i.v; setPref('input', i.v); renderAll(); };
+    ib.appendChild(b);
+  }
+}
+function renderRec() {
+  const b = $('rec');
+  b.textContent = S.capturing ? up(tr('■ Arrêter', '■ Stop', '■ Parar')) : up(tr('● Enregistrer', '● Record', '● Gravar'));
+  b.className = 'btn ' + (S.capturing ? 'red' : 'green');
+  const st = devState();
+  b.disabled = S.stopping || (!S.capturing && (!st || st.status !== 'ok' || S.decoding));
+  $('recstate').innerHTML = S.capturing ? `<span class="c-red">● REC</span> <span class="c-yellow">${fmtDur((Date.now() - S.captureStart) / 1000)}</span>`
+    : !st ? `<span class="c-dim">${tr('Branche d\'abord le boîtier.', 'Plug in the device first.', 'Liga primeiro o dispositivo.')}</span>`
+    : st.status !== 'ok' ? `<span class="c-red">${tr('Boîtier non utilisable : voir l\'onglet Source.', 'Device not usable: see the Source tab.', 'Dispositivo não utilizável: ver o separador Fonte.')}</span>`
+    : S.decoding ? `<span class="c-dim">${tr('Extraction en cours…', 'Extraction in progress…', 'Extração em curso…')}</span>` : '';
+  $('hRec').textContent = S.capturing ? '  ● REC' : '';
+  $('mute').textContent = up(S.muted ? tr('Son coupé', 'Muted', 'Som cortado') : tr('Son', 'Sound', 'Som'));
+  $('mute').className = 'btn ' + (S.muted ? 'red' : 'green');
+  const vp = $('vidph');
+  if (!live) {
+    vp.style.display = 'flex';
+    const st2 = devState();
+    const [t, s, c] = !S.capturing ? (st2 ? [tr('Prêt', 'Ready', 'Pronto'), tr('L\'image de la source s\'affichera ici\npendant l\'enregistrement.', 'The source picture will appear here\nwhile recording.', 'A imagem da fonte aparecerá aqui\ndurante a gravação.'), 'var(--green)'] : [tr('Pas de source', 'No source', 'Sem fonte'), tr('Branche un boîtier de capture.', 'Plug in a capture device.', 'Liga um dispositivo de captura.'), 'var(--yellow)'])
+      : !S.preview ? [tr('Aperçu coupé', 'Preview off', 'Pré-visualização desligada'), tr('Active-le dans l\'onglet Capture.', 'Turn it on in the Capture tab.', 'Ativa-a no separador Captura.'), 'var(--yellow)']
+      : [tr('Pas de signal', 'No signal', 'Sem sinal'), S.ready ? tr('En attente de l\'image…', 'Waiting for the picture…', 'À espera da imagem…') : tr('Initialisation du boîtier…', 'Initialising the device…', 'A inicializar o dispositivo…'), 'var(--yellow)'];
+    vp.querySelector('.t').textContent = up(t); vp.querySelector('.t').style.color = c; vp.querySelector('.s').textContent = s;
+  }
+}
+function renderPages() {
+  const box = $('pages'); box.innerHTML = '';
+  $('pageCount').textContent = S.pages.length ? `(${S.pages.length})` : '';
+  for (const p of S.pages) {
+    const b = document.createElement('button');
+    b.className = 'btn' + (p.page === S.page ? ' on' : '');
+    b.textContent = hex3(p.page) + (p.subs.length > 1 ? `·${p.subs.length}` : '');
+    b.onclick = () => go(p.page);
+    box.appendChild(b);
+  }
+}
+function renderFoot() {
+  const has = S.capturing;
+  const it = (l, v, c = 'var(--yellow)') => `<span>${up(l)}<b style="color:${c}">${v}</b></span>`;
+  $('foot').innerHTML = [
+    it(tr('Entrée', 'Input', 'Entrada'), up(INPUTS[S.input].l())),
+    it(tr('Durée', 'Duration', 'Duração'), has ? fmtDur((Date.now() - S.captureStart) / 1000) : '—'),
+    it(tr('Images VBI', 'VBI frames', 'Imagens VBI'), has ? S.frames : '—'),
+    it(tr('Débit', 'Rate', 'Débito'), has ? `${S.rate.toFixed(1)} i/s` : '—', has && S.ready && S.rate < 20 ? 'var(--red)' : 'var(--yellow)'),
+    it(tr('Taille', 'Size', 'Tamanho'), has ? fmtBytes(S.bytes) : '—'),
+    it(tr('Err. USB', 'USB err.', 'Erros USB'), has ? S.usbErr : '—', S.usbErr ? 'var(--red)' : 'var(--white)'),
+    it(tr('Err. vidéo', 'Video err.', 'Erros vídeo'), has && S.preview ? S.vidErr : '—', S.vidErr ? 'var(--yellow)' : 'var(--white)'),
+  ].join('');
+}
+function renderStatic() {
+  document.querySelectorAll('[data-t]').forEach((el) => {
+    const t = el.dataset.t.split('|')[lang];
+    el.textContent = el.classList.contains('h') || el.classList.contains('lbl') || el.classList.contains('btn') ? up(t) : t;
+  });
+  const cs = $('charset');
+  cs.innerHTML = `<option value="-1">ACCENTS : AUTO</option>` + CHARSET_NAMES.map((n, i) => `<option value="${i}">${up(n[lang])}</option>`).join('');
+  cs.value = String(S.charset);
+  cs.title = tr('Jeu de caractères national', 'National character set', 'Conjunto de carateres nacional');
+  const lb = $('langs'); lb.innerHTML = '';
+  ['Français', 'English', 'Português'].forEach((n, i) => {
+    const b = document.createElement('button'); b.className = 'btn' + (lang === i ? ' on' : ''); b.textContent = up(n);
+    b.onclick = () => { lang = i; setPref('lang', i); renderStatic(); renderAll(); renderLog(); };
+    lb.appendChild(b);
+  });
+  $('about').textContent = `TXT-DIRECT ${P ? P.version : ''} · Windows · ${tr('Décodeur', 'Decoder', 'Descodificador')} vhs-teletext · Python 3.12`;
+}
+function renderAll() {
+  renderTabs(); renderSource(); renderRec(); renderFoot(); renderPages(); drawTT();
+  $('outFolder').textContent = S.outFolder || '';
+  setCheck('ckLive', S.liveDecode); setCheck('ckPreview', S.preview); setCheck('ckRaw', S.keepRaw);
+  setCheck('ckSquash', S.makeSquash); setCheck('ckHTML', S.makeHTML); setCheck('ckGPU', S.gpu);
+  $('curFile').textContent = S.file || tr('Aucun fichier.', 'No file.', 'Nenhum ficheiro.');
+  $('extract').disabled = !S.file || !S.file.endsWith('.vbi') || S.decoding || S.capturing;
+  $('openHTML').disabled = !S.html;
+  $('decodeState').textContent = S.decoding ? tr(`Décodage en cours : ${S.store.packets} paquets.`, `Decoding: ${S.store.packets} packets.`, `A descodificar: ${S.store.packets} pacotes.`) : '';
+}
+
+// Bande VBI : dernière image capturée, en niveaux de gris
+function drawVBI() {
+  const cv = $('vbi'), ctx = cv.getContext('2d');
+  if (!S.capturing || !S.lastFrame) { ctx.fillStyle = '#111'; ctx.fillRect(0, 0, cv.width, cv.height); return; }
+  const img = ctx.createImageData(1440, 36), f = S.lastFrame;
+  for (let i = 0; i < 1440 * 36; i++) { const v = f[i]; img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ---------- Démarrage ----------
+(async () => {
+  P = await ipcRenderer.invoke('paths');
+  if (!S.outFolder) { S.outFolder = path.join(P.videos, 'Teletexte'); setPref('outFolder', S.outFolder); }
+  $('capName').value = `cassette-${stamp()}`;
+  $('rec').onclick = () => (S.capturing ? stopCapture() : startCapture());
+  $('mute').onclick = () => { S.muted = !S.muted; setPref('muted', S.muted); if (audio) audio.gain.gain.value = S.muted ? 0 : 1; renderRec(); };
+  $('pPrev').onclick = () => stepPage(-1); $('pNext').onclick = () => stepPage(1);
+  $('sPrev').onclick = () => stepSub(-1); $('sNext').onclick = () => stepSub(1);
+  $('reveal').onclick = () => { S.reveal = !S.reveal; drawTT(); };
+  $('charset').onchange = (e) => { S.charset = +e.target.value; setPref('charset', S.charset); drawTT(); };
+  $('chooseFolder').onclick = async () => {
+    const r = await ipcRenderer.invoke('open-dialog', { properties: ['openDirectory', 'createDirectory'], defaultPath: S.outFolder });
+    if (!r.canceled && r.filePaths[0]) { S.outFolder = r.filePaths[0]; setPref('outFolder', S.outFolder); renderAll(); }
+  };
+  bindCheck('ckLive', 'liveDecode'); bindCheck('ckPreview', 'preview'); bindCheck('ckRaw', 'keepRaw');
+  bindCheck('ckSquash', 'makeSquash'); bindCheck('ckHTML', 'makeHTML'); bindCheck('ckGPU', 'gpu');
+  $('openFile').onclick = openFile; $('extract').onclick = extract;
+  $('openHTML').onclick = () => S.html && ipcRenderer.invoke('open-path', path.join(S.html, 'index.html'));
+  $('showFolder').onclick = () => (S.file ? ipcRenderer.invoke('show-item', S.file) : ipcRenderer.invoke('open-path', S.outFolder));
+  $('exportLog').onclick = exportLog; $('exportLog2').onclick = exportLog;
+  $('clearLog').onclick = () => { S.log = []; renderLog(); };
+  $('zadigLink').onclick = () => ipcRenderer.invoke('open-external', 'https://zadig.akeo.ie/');
+  $('devtools').onclick = () => ipcRenderer.send('toggle-devtools');
+  window.addEventListener('beforeunload', () => { if (S.proc) { try { S.proc.stdin.write('q\n'); } catch (_) {} } });
+  try { await document.fonts.load('20px Bedstead'); } catch (_) {}
+  renderStatic(); renderAll();
+  say(`TXT-DIRECT ${P.version} démarré (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} started (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} iniciado (${os.type()} ${os.release()}).`);
+  // tests : TXD_OPEN=fichier (et TXD_EXTRACT=1), TXD_TAB=onglet
+  if (process.env.TXD_OPEN) { loadFile(process.env.TXD_OPEN); if (process.env.TXD_EXTRACT) extract(); }
+  if (process.env.TXD_TAB) setTab(process.env.TXD_TAB);
+  scanDevices();
+  setInterval(scanDevices, 2000);
+  setInterval(refreshTeletext, 500);
+  setInterval(() => drawTT(), 500);                     // clignotement
+  setInterval(drawVBI, 200);
+  setInterval(() => {                                   // horloge, mesures
+    const d = new Date();
+    $('hDate').textContent = up(d.toLocaleDateString(['fr-FR', 'en-GB', 'pt-PT'][lang], { weekday: 'short', day: '2-digit', month: 'short' }).replace(/\./g, ''));
+    $('hTime').textContent = d.toLocaleTimeString('fr-FR');
+    if (S.capturing) {
+      S.samples.push([Date.now(), S.frames]);
+      while (S.samples.length > 5) S.samples.shift();
+      const a = S.samples[0], b = S.samples[S.samples.length - 1];
+      S.rate = b[0] > a[0] ? ((b[1] - a[1]) * 1000) / (b[0] - a[0]) : 0;
+      renderRec();
+    }
+    if (S.dec && S.decoding && !S.capturing) {
+      $('progBar').style.display = 'block'; $('progBar').firstChild.style.width = `${Math.round((S.dec.progress || 0) * 100)}%`;
+      $('progText').textContent = tr(`Décodage : ${Math.round((S.dec.progress || 0) * 100)} %`, `Decoding: ${Math.round((S.dec.progress || 0) * 100)} %`, `Descodificação: ${Math.round((S.dec.progress || 0) * 100)} %`);
+    } else $('progBar').style.display = 'none';
+    renderFoot();
+    if (S.tab === 'capture') $('decodeState').textContent = S.decoding ? tr(`Décodage en cours : ${S.store.packets} paquets.`, `Decoding: ${S.store.packets} packets.`, `A descodificar: ${S.store.packets} pacotes.`) : '';
+  }, 1000);
+})();
