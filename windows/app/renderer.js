@@ -11,6 +11,7 @@ const { spawn } = require('child_process');
 const { TeletextStore, layoutPage, drawTeletext, ttChar, CHARSET_NAMES } = require('./teletext.js');
 
 const isWin = process.platform === 'win32';
+const isLinux = process.platform === 'linux';
 const FRAME = 51840;                    // image VBI : 36 lignes × 1440 octets
 let P = null;                           // chemins (ressources, dossiers système)
 
@@ -111,6 +112,7 @@ function scanDevices() {
       const before = S.plugged.get(k), d = DEVICES.find((x) => x.key === k);
       if (!before) {
         say(`Boîtier ${d.label} branché.`, `${d.label} connected.`, `${d.label} ligado.`);
+        if (v.status === 'noperm') say(`${d.label} : droits USB manquants — voir l'onglet Source.`, `${d.label}: USB permissions missing — see the Source tab.`, `${d.label}: permissões USB em falta — ver o separador Fonte.`, true);
         if (v.status === 'nodriver') say(`${d.label} : pilote WinUSB absent — voir l'onglet Source.`, `${d.label}: WinUSB driver missing — see the Source tab.`, `${d.label}: controlador WinUSB em falta — ver o separador Fonte.`, true);
         if (v.speed === 2) say('Boîtier connecté en USB 1.1 : utilise un port USB 2.0.', 'Device connected at USB 1.1: use a USB 2.0 port.', 'Dispositivo ligado em USB 1.1: usa uma porta USB 2.0.', true);
         if (!S.plugged.has(S.device) && k !== S.device) { S.device = k; setPref('device', k); say(`${d.label} sélectionné.`, `${d.label} selected.`, `${d.label} selecionado.`);
@@ -135,6 +137,7 @@ function startCapture() {
   if (S.capturing) return;
   const st = devState();
   if (!st) return say('Boîtier non branché.', 'Device not connected.', 'Dispositivo não ligado.', true);
+  if (st.status === 'noperm') return say('Installe d\'abord la règle USB (onglet Source).', 'Install the USB rule first (Source tab).', 'Instala primeiro a regra USB (separador Fonte).', true);
   if (st.status === 'nodriver') return say('Installe d\'abord le pilote WinUSB (onglet Source).', 'Install the WinUSB driver first (Source tab).', 'Instala primeiro o controlador WinUSB (separador Fonte).', true);
   let name = ($('capName').value || '').trim() || `cassette-${stamp()}`;
   name = name.replace(/[\\/:*?"<>|]/g, '-');
@@ -189,6 +192,7 @@ function helperSaid(line) {
       const what = p.slice(1).join(' ');
       const msg = {
         busy: ['Boîtier occupé par un autre programme (ou bloqué) : ferme-le, ou débranche puis rebranche le boîtier.', 'Device in use by another program (or locked): close it, or unplug and replug the device.', 'Dispositivo ocupado por outro programa (ou bloqueado): fecha-o, ou desliga e volta a ligar o dispositivo.'],
+        noperm: ['Accès USB refusé : installe la règle USB (onglet Source), puis débranche et rebranche le boîtier.', 'USB access denied: install the USB rule (Source tab), then unplug and replug the device.', 'Acesso USB recusado: instala a regra USB (separador Fonte), depois desliga e volta a ligar o dispositivo.'],
         nodevice: ['Boîtier introuvable.', 'Device not found.', 'Dispositivo não encontrado.'],
         unplugged: ['Capture interrompue : le boîtier a été débranché.', 'Capture interrupted: the device was unplugged.', 'Captura interrompida: o dispositivo foi desligado.'],
         init: ['Échec de l\'initialisation du boîtier.', 'Device initialisation failed.', 'Falha na inicialização do dispositivo.'],
@@ -525,6 +529,7 @@ function renderSource() {
   for (const d of DEVICES) {
     const st = S.plugged.get(d.key), sel = d.key === S.device;
     const [txt, bg, fg] = !st ? [tr('Absent', 'Missing', 'Ausente'), 'var(--red)', '#fff']
+      : st.status === 'noperm' ? [tr('Droits', 'Access', 'Acesso'), 'var(--red)', '#fff']
       : st.status === 'nodriver' ? [tr('Pilote', 'Driver', 'Controlador'), 'var(--red)', '#fff']
       : st.status === 'busy' ? [tr('Occupé', 'Busy', 'Ocupado'), 'var(--red)', '#fff']
       : st.speed === 2 ? ['USB 1.1', 'var(--yellow)', '#000'] : [tr('Prêt', 'Ready', 'Pronto'), 'var(--green)', '#000'];
@@ -538,7 +543,15 @@ function renderSource() {
     box.appendChild(el);
   }
   const st = devState(), h = $('drvhelp');
-  if (st && st.status === 'nodriver') {
+  if (st && st.status === 'noperm') {
+    h.innerHTML = `<div class="alert"><div class="c-red h">${up(tr('Règle USB à installer (une seule fois)', 'USB rule to install (once)', 'Regra USB a instalar (uma vez)'))}</div><ol class="steps">${[
+      tr('Ouvre un terminal dans le dossier de TXT-DIRECT.', 'Open a terminal in the TXT-DIRECT folder.', 'Abre um terminal na pasta do TXT-DIRECT.'),
+      tr('Lance : <b>sudo ./installer-udev.sh</b> (mot de passe administrateur).', 'Run: <b>sudo ./installer-udev.sh</b> (administrator password).', 'Executa: <b>sudo ./installer-udev.sh</b> (palavra-passe de administrador).'),
+      tr('Débranche et rebranche le boîtier.', 'Unplug and replug the device.', 'Desliga e volta a ligar o dispositivo.'),
+    ].map((s) => `<li>${s}</li>`).join('')}</ol><div class="hint">${tr('La règle autorise ton compte à utiliser le boîtier sans être administrateur.', 'The rule lets your account use the device without being administrator.', 'A regra permite à tua conta usar o dispositivo sem ser administrador.')}</div>
+      <div><button class="btn panel" id="udevShow">${up(tr('Ouvrir le dossier', 'Open the folder', 'Abrir a pasta'))}</button></div></div>`;
+    $('udevShow').onclick = () => ipcRenderer.invoke('open-path', path.dirname(process.execPath));
+  } else if (st && st.status === 'nodriver') {
     const d = DEVICES.find((x) => x.key === S.device);
     h.innerHTML = `<div class="alert"><div class="c-red h">${up(tr('Pilote WinUSB à installer (une seule fois)', 'WinUSB driver to install (once)', 'Controlador WinUSB a instalar (uma vez)'))}</div><ol class="steps">${[
       tr('Télécharge et lance Zadig (bouton ci-dessous).', 'Download and run Zadig (button below).', 'Descarrega e abre o Zadig (botão abaixo).'),
@@ -666,6 +679,7 @@ function drawVBI() {
   $('exportLog').onclick = exportLog; $('exportLog2').onclick = exportLog;
   $('clearLog').onclick = () => { S.log = []; renderLog(); };
   $('zadigLink').onclick = () => ipcRenderer.invoke('open-external', 'https://zadig.akeo.ie/');
+  if (!isWin) $('zadigLink').style.display = 'none';
   $('devtools').onclick = () => ipcRenderer.send('toggle-devtools');
   window.addEventListener('beforeunload', () => { if (S.proc) { try { S.proc.stdin.write('q\n'); } catch (_) {} } });
   try { await document.fonts.load('20px Bedstead'); } catch (_) {}

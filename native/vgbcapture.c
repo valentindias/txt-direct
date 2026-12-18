@@ -341,7 +341,8 @@ static int replay(const char *dir, const char *name) {
 }
 
 // « vgbcapture --list » : une ligne « DEV <boîtier> <état> » par boîtier pris en charge branché.
-// État : ok (utilisable), nodriver (Windows : pilote WinUSB absent), busy (pris par un autre programme), error.
+// État : ok (utilisable), nodriver (Windows : pilote WinUSB absent), noperm (Linux : règle udev absente),
+// busy (pris par un autre programme), error.
 static int list_devices(void) {
     if (libusb_init(NULL)) { fprintf(stderr, "ERR libusb\n"); return 1; }
     libusb_device **list;
@@ -355,6 +356,11 @@ static int list_devices(void) {
             int r = libusb_open(list[i], &t);
             const char *st = r == 0 ? "ok" : r == LIBUSB_ERROR_NOT_SUPPORTED || r == LIBUSB_ERROR_NOT_FOUND ? "nodriver"
                            : r == LIBUSB_ERROR_ACCESS || r == LIBUSB_ERROR_BUSY ? "busy" : "error";
+#ifdef __linux__
+            if (r == LIBUSB_ERROR_ACCESS) st = "noperm";
+            // pilote noyau cx231xx présent : il sera détaché à la capture, inutile de le déranger ici
+            if (t && libusb_kernel_driver_active(t, 0) == 1) { libusb_close(t); t = NULL; }
+#endif
             if (t) {
                 // Windows : l'ouverture peut réussir sans WinUSB sur les interfaces ; on vérifie en en réservant une
                 int c = libusb_claim_interface(t, 0);
@@ -407,7 +413,21 @@ int main(int argc, char **argv) {
         h = libusb_open_device_with_vid_pid(NULL, devices[i].vid, devices[i].pid);
         if (h) dev = &devices[i];
     }
-    if (!h) { fprintf(stderr, "ERR nodevice\n"); libusb_exit(NULL); return 2; }
+    if (!h) {
+#ifdef __linux__
+        // présent mais inaccessible : droits USB manquants (règle udev)
+        libusb_device **l; ssize_t n = libusb_get_device_list(NULL, &l); int seen = 0;
+        for (ssize_t i = 0; i < n; i++) {
+            struct libusb_device_descriptor dd;
+            if (libusb_get_device_descriptor(l[i], &dd)) continue;
+            for (size_t k = 0; k < sizeof devices / sizeof *devices; k++)
+                if (dd.idVendor == devices[k].vid && dd.idProduct == devices[k].pid && (!want || !strcmp(want, devices[k].key))) seen = 1;
+        }
+        if (n >= 0) libusb_free_device_list(l, 1);
+        if (seen) { fprintf(stderr, "ERR noperm\n"); libusb_exit(NULL); return 5; }
+#endif
+        fprintf(stderr, "ERR nodevice\n"); libusb_exit(NULL); return 2;
+    }
     // Remise à zéro USB : repart d'un boîtier dans l'état « juste branché » (sinon les réglages
     // d'une capture précédente, en S-Vidéo par exemple, dégradent le flux).
     {
@@ -418,6 +438,9 @@ int main(int argc, char **argv) {
             if (!h) { fprintf(stderr, "ERR nodevice\n"); libusb_exit(NULL); return 2; }
         }
     }
+#ifdef __linux__
+    libusb_set_auto_detach_kernel_driver(h, 1);   // écarte le pilote noyau cx231xx le temps de la capture
+#endif
     find_interfaces();
     int nif = 6;
     {

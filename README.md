@@ -199,6 +199,10 @@ le pilote n'écrit d'ailleurs pas ADC_INPUT_CH2 sur le VGB100) → `native/make_
 ADC_INPUT_CH2 (AFE 0x60, reg 0x48) bits [5:4] = 0 ; alt vidéo 3 + VANC 1 réglés avant l'initialisation
 (contournement Linux des erreurs -71 sur EP0). Composite identique. `func_mode` ne sert qu'hors bande de base.
 
+## Version Linux
+
+`linux/` : même interface que Windows (Electron), archive `TXT-DIRECT-Linux-x64.tar.gz` construite depuis le Mac (`linux/build-linux.sh`). Droits USB via une règle udev (`sudo ./installer-udev.sh`). Détails : `linux/README.md`.
+
 ## Dépôt
 
 | Dossier | Contenu |

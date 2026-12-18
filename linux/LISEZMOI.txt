@@ -1,0 +1,63 @@
+TXT-DIRECT pour Linux
+=====================
+
+Capture des lignes VBI des cassettes VHS et extraction du télétexte.
+Boîtiers : August VGB100, Hauppauge WinTV USB-Live 2.
+Linux 64 bits (PC Intel / AMD), distribution récente (Ubuntu 20.04, Debian 11, Fedora 32 ou plus récent).
+
+1. Décompresse l'archive : tar -xzf TXT-DIRECT-Linux-x64.tar.gz
+   puis lance ./txt-direct dans le dossier TXT-DIRECT.
+   Pour l'ajouter au menu des applications : ./installer-menu.sh
+
+2. Accès USB (une seule fois par ordinateur) : TXT-DIRECT parle directement au boîtier.
+   Dans le dossier TXT-DIRECT, lance : sudo ./installer-udev.sh
+   puis débranche et rebranche le boîtier.
+   Le pilote Linux cx231xx est écarté le temps d'une capture et revient ensuite tout seul.
+
+3. Dans TXT-DIRECT : onglet 1 SOURCE (boîtier et entrée), puis ENREGISTRER, cassette en lecture.
+
+En cas de problème : onglet 4 JOURNAL → « Exporter le journal… », et envoie le fichier .txt.
+
+-------------------------------------------------------------------------------
+
+TXT-DIRECT para Linux
+=====================
+
+Captura das linhas VBI das cassetes VHS e extração do teletexto.
+Dispositivos: August VGB100, Hauppauge WinTV USB-Live 2.
+Linux 64 bits (PC Intel / AMD), distribuição recente (Ubuntu 20.04, Debian 11, Fedora 32 ou mais recente).
+
+1. Descomprime o arquivo: tar -xzf TXT-DIRECT-Linux-x64.tar.gz
+   e depois executa ./txt-direct na pasta TXT-DIRECT.
+   Para o adicionar ao menu de aplicações: ./installer-menu.sh
+
+2. Acesso USB (só uma vez por computador): o TXT-DIRECT fala diretamente com o dispositivo.
+   Na pasta TXT-DIRECT, executa: sudo ./installer-udev.sh
+   e depois desliga e volta a ligar o dispositivo.
+   O controlador Linux cx231xx é afastado durante a captura e volta sozinho a seguir.
+
+3. No TXT-DIRECT: separador 1 FONTE (dispositivo e entrada), depois GRAVAR, com a cassete a tocar.
+
+Em caso de problema: separador 4 REGISTO → « Exportar o registo… », e envia o ficheiro .txt.
+
+-------------------------------------------------------------------------------
+
+TXT-DIRECT for Linux
+====================
+
+Captures the VBI lines of VHS tapes and extracts the teletext.
+Devices: August VGB100, Hauppauge WinTV USB-Live 2.
+64-bit Linux (Intel / AMD PC), recent distribution (Ubuntu 20.04, Debian 11, Fedora 32 or newer).
+
+1. Extract the archive: tar -xzf TXT-DIRECT-Linux-x64.tar.gz
+   then run ./txt-direct in the TXT-DIRECT folder.
+   To add it to the applications menu: ./installer-menu.sh
+
+2. USB access (once per computer): TXT-DIRECT talks to the device directly.
+   In the TXT-DIRECT folder, run: sudo ./installer-udev.sh
+   then unplug and replug the device.
+   The Linux cx231xx driver is set aside during a capture and comes back on its own afterwards.
+
+3. In TXT-DIRECT: tab 1 SOURCE (device and input), then RECORD, tape playing.
+
+If something goes wrong: tab 4 LOG → “Export the log…”, and send the .txt file.

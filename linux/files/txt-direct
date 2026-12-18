@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lance TXT-DIRECT (le bac à sable Chromium demande des droits root dans une archive : on s'en passe)
+D=$(dirname "$(readlink -f "$0")")
+exec "$D/txt-direct-bin" --no-sandbox "$@"

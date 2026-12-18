@@ -36,3 +36,7 @@ frame3.png
 *.bak*
 *.orig
 .DS_Store
+linux/deps/
+linux/build/
+linux/dist/
+linux/bin/
