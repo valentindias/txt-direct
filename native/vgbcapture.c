@@ -363,10 +363,20 @@ static int list_devices(void) {
 #endif
             if (t) {
                 // Windows : l'ouverture peut réussir sans WinUSB sur les interfaces ; on vérifie en en réservant une
-                int c = libusb_claim_interface(t, 0);
-                if (c == 0) libusb_release_interface(t, 0);
-                else if (c == LIBUSB_ERROR_NOT_SUPPORTED || c == LIBUSB_ERROR_NOT_FOUND) st = "nodriver";
-                else if (c == LIBUSB_ERROR_BUSY || c == LIBUSB_ERROR_ACCESS) st = "busy";
+                // (toutes les interfaces : l'une peut passer par le pilote HID de Windows alors que les autres n'ont pas WinUSB)
+                int nif = 1;
+                struct libusb_config_descriptor *cfg;
+                if (libusb_get_active_config_descriptor(list[i], &cfg) == 0) { nif = cfg->bNumInterfaces; libusb_free_config_descriptor(cfg); }
+                for (int f = 0; f < nif; f++) {
+                    int c = libusb_claim_interface(t, f);
+                    if (c == 0) { libusb_release_interface(t, f); continue; }
+#ifdef _WIN32
+                    if (c == LIBUSB_ERROR_NOT_SUPPORTED || c == LIBUSB_ERROR_NOT_FOUND || c == LIBUSB_ERROR_ACCESS) { st = "nodriver"; break; }
+#else
+                    if (c == LIBUSB_ERROR_NOT_SUPPORTED || c == LIBUSB_ERROR_NOT_FOUND) { st = "nodriver"; break; }
+#endif
+                    if (c == LIBUSB_ERROR_BUSY || c == LIBUSB_ERROR_ACCESS) { st = "busy"; break; }
+                }
                 libusb_close(t);
             }
             printf("DEV %s %s %d\n", devices[k].key, st, libusb_get_device_speed(list[i]));
@@ -449,8 +459,15 @@ int main(int argc, char **argv) {
     }
     int claimed = 0;
     for (int i = 0; i < nif; i++) {
-        if (libusb_claim_interface(h, i)) {
-            fprintf(stderr, "ERR busy\n");
+        int c = libusb_claim_interface(h, i);
+        if (c) {
+#ifdef _WIN32
+            int nodrv = c == LIBUSB_ERROR_NOT_SUPPORTED || c == LIBUSB_ERROR_NOT_FOUND || c == LIBUSB_ERROR_ACCESS;
+#else
+            int nodrv = c == LIBUSB_ERROR_NOT_SUPPORTED || c == LIBUSB_ERROR_NOT_FOUND;
+#endif
+            fprintf(stderr, "INFO interface %d : %s\n", i, libusb_error_name(c));
+            fprintf(stderr, nodrv ? "ERR nodriver\n" : "ERR busy\n");
             for (int j = 0; j < claimed; j++) libusb_release_interface(h, j);
             libusb_close(h); libusb_exit(NULL); return 4;
         }

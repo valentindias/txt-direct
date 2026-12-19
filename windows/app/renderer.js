@@ -193,10 +193,12 @@ function helperSaid(line) {
       const msg = {
         busy: ['Boîtier occupé par un autre programme (ou bloqué) : ferme-le, ou débranche puis rebranche le boîtier.', 'Device in use by another program (or locked): close it, or unplug and replug the device.', 'Dispositivo ocupado por outro programa (ou bloqueado): fecha-o, ou desliga e volta a ligar o dispositivo.'],
         noperm: ['Accès USB refusé : installe la règle USB (onglet Source), puis débranche et rebranche le boîtier.', 'USB access denied: install the USB rule (Source tab), then unplug and replug the device.', 'Acesso USB recusado: instala a regra USB (separador Fonte), depois desliga e volta a ligar o dispositivo.'],
+        nodriver: ['Pilote WinUSB absent : installe-le avec Zadig (onglet Source), puis débranche et rebranche le boîtier.', 'WinUSB driver missing: install it with Zadig (Source tab), then unplug and replug the device.', 'Controlador WinUSB em falta: instala-o com o Zadig (separador Fonte), depois desliga e volta a ligar o dispositivo.'],
         nodevice: ['Boîtier introuvable.', 'Device not found.', 'Dispositivo não encontrado.'],
         unplugged: ['Capture interrompue : le boîtier a été débranché.', 'Capture interrupted: the device was unplugged.', 'Captura interrompida: o dispositivo foi desligado.'],
         init: ['Échec de l\'initialisation du boîtier.', 'Device initialisation failed.', 'Falha na inicialização do dispositivo.'],
       }[p[1]];
+      if (p[1] === 'nodriver' && devState()) { devState().status = 'nodriver'; setTab('source'); }
       if (msg) say(...msg, true); else say(`Erreur du module de capture : ${what}`, `Capture module error: ${what}`, `Erro do módulo de captura: ${what}`, true);
       break;
     }
