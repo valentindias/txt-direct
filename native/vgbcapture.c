@@ -227,11 +227,20 @@ static void emit_frame(void) {
     reset_frame();
 }
 
+// diagnostic : octets VBI reçus et codes de synchro rencontrés (ff 00 00 xx)
+static long long vbi_bytes = 0, sync_codes[256];
+static const char *xfer_status(int s) {
+    static const char *n[] = {"terminé", "erreur", "délai dépassé", "annulé", "bloqué (stall)", "boîtier absent", "débordement"};
+    return s >= 0 && s < 7 ? n[s] : "?";
+}
+
 static void feed(const unsigned char *p, int n) {
+    vbi_bytes += n;
     for (int i = 0; i < n; i++) {
         unsigned char c = p[i];
         if (sync_state == 3) {                 // octet de code après ff 00 00
             sync_state = 0;
+            sync_codes[c]++;
             // les 3 octets ff 00 00 ont été copiés à tort dans la ligne en cours : on les retire
             if (line_ptr) { line_pos -= 3; if (line_pos < 0) line_pos = 0; memset(line_ptr + line_pos, 0x80, LINE_W - line_pos); }
             line_ptr = NULL;
@@ -266,6 +275,7 @@ static void LIBUSB_CALL on_transfer(struct libusb_transfer *t) {
         if (t->actual_length) feed(t->buffer, t->actual_length);
         break;
     case LIBUSB_TRANSFER_STALL:
+        if (!nstall && !nerr) fprintf(stderr, "WARN VBI : %s\n", xfer_status(t->status));
         nstall++;
         libusb_clear_halt(h, EP_VBI);
         break;
@@ -275,6 +285,7 @@ static void LIBUSB_CALL on_transfer(struct libusb_transfer *t) {
         unplugged = 1; stop_req = 1;
         return;
     default:
+        if (!nstall && !nerr) fprintf(stderr, "WARN VBI : %s\n", xfer_status(t->status));
         nerr++;
     }
     if (!stop_req && libusb_submit_transfer(t) < 0) nerr++;
@@ -302,6 +313,18 @@ static void find_interfaces(void) {
                 case EP_VBI: IF_VBI = d->bInterfaceNumber; break;
                 case 0x86:   IF_HANC = d->bInterfaceNumber; break;
                 }
+        }
+    // description USB complète dans le journal (utile pour un boîtier jamais vu)
+    for (int i = 0; i < cfg->bNumInterfaces; i++)
+        for (int a = 0; a < cfg->interface[i].num_altsetting; a++) {
+            const struct libusb_interface_descriptor *d = &cfg->interface[i].altsetting[a];
+            char line[256]; int o = snprintf(line, sizeof line, "INFO USB if %d alt %d :", d->bInterfaceNumber, d->bAlternateSetting);
+            static const char *ty[] = {"ctrl", "iso", "bulk", "int"};
+            for (int e = 0; e < d->bNumEndpoints && o < (int)sizeof line - 24; e++)
+                o += snprintf(line + o, sizeof line - o, " %02x %s %d", d->endpoint[e].bEndpointAddress,
+                              ty[d->endpoint[e].bmAttributes & 3], d->endpoint[e].wMaxPacketSize);
+            if (!d->bNumEndpoints) snprintf(line + o, sizeof line - o, " -");
+            fprintf(stderr, "%s\n", line);
         }
     libusb_free_config_descriptor(cfg);
     fprintf(stderr, "INFO %s interfaces son %d vidéo %d vbi %d\n", dev->key, IF_AUD, IF_VID, IF_VBI);
@@ -592,6 +615,21 @@ int main(int argc, char **argv) {
 #endif
     if (unplugged) { fprintf(stderr, "ERR unplugged\n"); rc = 5; }
     else if (write_failed) { fprintf(stderr, "ERR write %s\n", strerror(errno)); rc = 6; }
+    {
+        // bilan : où le flux s'est arrêté (rien reçu, reçu sans synchro, synchro inconnue…)
+        char codes[160] = ""; int o = 0;
+        for (int k = 0; k < 6; k++) {
+            int best = -1;
+            for (int c = 0; c < 256; c++) if (sync_codes[c] && (best < 0 || sync_codes[c] > sync_codes[best])) best = c;
+            if (best < 0) break;
+            o += snprintf(codes + o, sizeof codes - o, " %02x×%lld", best, sync_codes[best]);
+            sync_codes[best] = 0;
+        }
+        fprintf(stderr, "INFO bilan VBI : %lld transferts ok, %lld erreurs, %lld stalls, %lld octets, %lld images ; codes ff0000xx :%s\n",
+                nok, nerr, nstall, vbi_bytes, nframes, o ? codes : " aucun");
+        fprintf(stderr, "INFO bilan vidéo : %lld images, %lld erreurs, %lld reprises ; son : %lld octets, %lld erreurs\n",
+                vframes, verr, vhalts, abytes, aerr);
+    }
     fprintf(stderr, "END %lld\n", nframes);
 
 out:
