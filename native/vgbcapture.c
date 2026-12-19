@@ -478,8 +478,9 @@ int main(int argc, char **argv) {
     char inname[32];
     snprintf(inname, sizeof inname, "input%d.seq", input);
     if (dev->early_alt) {
+        // (le pilote Linux demande aussi VANC alt 1, mais l'ignore pour ce boîtier : no_alt_vanc.
+        //  L'alternative 1 de l'interface VBI n'a pas l'entrée 0x85 → plus aucun VBI sous Windows.)
         libusb_set_interface_alt_setting(h, IF_VID, 3);
-        libusb_set_interface_alt_setting(h, IF_VBI, 1);
     }
     // Réglages vidéo AVANT la sélection d'entrée : ils réécrivent l'aiguillage en composite.
     if (replay(dir, "probe.seq") || (pv_path && replay(dir, "video.seq")) || replay(dir, inname)) {
@@ -499,11 +500,13 @@ int main(int argc, char **argv) {
             if (libusb_submit_transfer(vx[nvx]) < 0) verr++;
         }
     }
+    libusb_set_interface_alt_setting(h, IF_VBI, 0);           // alt 0 = entrée VBI 0x85 (bulk)
     struct libusb_transfer *xf[NXFER];
     for (int i = 0; i < NXFER; i++) {
         xf[i] = libusb_alloc_transfer(0);
         libusb_fill_bulk_transfer(xf[i], h, EP_VBI, malloc(XSIZE), XSIZE, on_transfer, NULL, 0);
-        if (libusb_submit_transfer(xf[i]) < 0) nerr++;
+        int r = libusb_submit_transfer(xf[i]);
+        if (r < 0) { if (!nerr) fprintf(stderr, "WARN VBI : %s\n", libusb_error_name(r)); nerr++; }
     }
     struct libusb_transfer *ax[NAX];
     int nax = 0;
