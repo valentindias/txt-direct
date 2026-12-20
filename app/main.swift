@@ -385,6 +385,7 @@ final class AppModel: ObservableObject {
         didSet {
             appLang = lang
             UserDefaults.standard.set(lang.rawValue, forKey: "lang")
+            Task { @MainActor in MDTPanel.shared.languageChanged() }
         }
     }
 
@@ -1004,6 +1005,7 @@ final class AppModel: ObservableObject {
         liveDecoding = false
         decodeProgress = 1
         if msg() != nil { say(msg() ?? "", error: error) }
+        Task { @MainActor in MDTPanel.shared.capturesChanged() }   // nouvelle capture pour l'onglet MDT
         if let v = selectedVBI {
             let p = paths(for: v)
             packets = Int(max(fileSize(p.t42), fileSize(p.squash)) / 42)

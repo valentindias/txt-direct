@@ -294,6 +294,7 @@ function finishExtraction(job, ok) {
   chain.then(() => {
     if (!S.keepRaw && fs.existsSync(sq)) fs.rmSync(job.t42Path, { force: true });
     say(`Télétexte extrait : ${S.store.pageList().length} pages.`, `Teletext extracted: ${S.store.pageList().length} pages.`, `Teletexto extraído: ${S.store.pageList().length} páginas.`, `Teletexto extraído: ${S.store.pageList().length} páginas.`, `Videotext extrahiert: ${S.store.pageList().length} Seiten.`);
+    mdtNotify({ mdtEvent: 'captures' });
     $('progText').textContent = '';
     renderAll();
   }).catch((e) => say(`Échec de l'extraction : ${e}`, `Extraction failed: ${e}`, `Falha na extração: ${e}`, `Error en la extracción: ${e}`, `Extraktion fehlgeschlagen: ${e}`, true));
@@ -516,6 +517,7 @@ const TABS = [
   { id: 'teletext', c: 'var(--yellow)', t: () => tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext') },
   { id: 'log', c: 'var(--magenta)', t: () => tr('Journal', 'Log', 'Registo', 'Registro', 'Protokoll') },
   { id: 'settings', c: 'var(--red)', t: () => tr('Paramètres', 'Settings', 'Definições', 'Ajustes', 'Einstellungen') },
+  { id: 'mdt', c: '#ff9a1a', t: () => 'MDT' },
 ];
 function setTab(id) { S.tab = id; setPref('tab', id); renderTabs(); if (id === 'log') $('tabbody').scrollTop = 1e9; }
 function renderTabs() {
@@ -529,6 +531,7 @@ function renderTabs() {
     $('tabs').appendChild(el);
   });
   document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.id === 'pane-' + S.tab));
+  document.body.classList.toggle('mdt-full', S.tab === 'mdt');
 }
 function setCheck(id, on) { $(id).classList.toggle('on', on); $(id).querySelector('.box').classList.toggle('on', on); }
 function bindCheck(id, key) { $(id).onclick = () => { S[key] = !S[key]; setPref(key, S[key]); renderAll(); }; }
@@ -640,7 +643,7 @@ function renderStatic() {
   const lb = $('langs'); lb.innerHTML = '';
   ['Français', 'English', 'Português', 'Español', 'Deutsch'].forEach((n, i) => {
     const b = document.createElement('button'); b.className = 'btn' + (lang === i ? ' on' : ''); b.textContent = up(n);
-    b.onclick = () => { lang = i; setPref('lang', i); renderStatic(); renderAll(); renderLog(); };
+    b.onclick = () => { lang = i; setPref('lang', i); renderStatic(); renderAll(); renderLog(); mdtNotify({ mdtEvent: 'lang', lang }); };
     lb.appendChild(b);
   });
   $('about').textContent = `TXT-DIRECT ${P ? P.version : ''} · Windows · ${tr('Décodeur', 'Decoder', 'Descodificador', 'Decodificador', 'Decoder')} vhs-teletext · Python 3.12`;
@@ -664,6 +667,41 @@ function drawVBI() {
   for (let i = 0; i < 1440 * 36; i++) { const v = f[i]; img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
   ctx.putImageData(img, 0, 0);
 }
+
+// ---------- Onglet MDT (mdt-panel/mdt.html dans un cadre) ----------
+// Le panneau n'a pas accès à Node : il demande ici la connexion, le coffre, les fichiers .t42 et le réseau.
+function mdtNotify(m) { const f = $('mdtFrame'); if (f && f.contentWindow) f.contentWindow.postMessage(m, '*'); }
+function t42Entry(p) {
+  const st = fs.statSync(p), sq = p.replace(/\.t42$/i, '-squash.t42');
+  return { path: p, name: path.basename(p), size: st.size, mtime: st.mtimeMs, squash: fs.existsSync(sq) ? sq : null };
+}
+const MDT_CALLS = {
+  env: () => ({ lang, version: P && P.version }),
+  login: (a) => ipcRenderer.invoke('mdt-login', a.url),
+  secretGet: () => ipcRenderer.invoke('mdt-secret', 'get'),
+  secretSet: (a) => ipcRenderer.invoke('mdt-secret', 'set', a.value),
+  secretDelete: () => ipcRenderer.invoke('mdt-secret', 'delete'),
+  http: (a) => ipcRenderer.invoke('mdt-http', a),
+  listT42: () => {
+    if (!S.outFolder || !fs.existsSync(S.outFolder)) return [];
+    return fs.readdirSync(S.outFolder).filter((n) => /\.t42$/i.test(n) && !/-squash\.t42$/i.test(n))
+      .map((n) => t42Entry(path.join(S.outFolder, n))).sort((a, b) => b.mtime - a.mtime);
+  },
+  pickT42: async () => {
+    const r = await ipcRenderer.invoke('open-dialog', { properties: ['openFile'], defaultPath: S.outFolder, filters: [{ name: 'Télétexte', extensions: ['t42'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const p = r.filePaths[0].replace(/-squash\.t42$/i, '.t42');
+    return fs.existsSync(p) ? t42Entry(p) : t42Entry(r.filePaths[0]);
+  },
+  readFile: (a) => { if (!/\.t42$/i.test(a.path)) throw new Error('fichier'); return fs.readFileSync(a.path).toString('base64'); },
+  openURL: (a) => { if (/^https:\/\/www\.valentindias\.fr\//.test(a.url)) ipcRenderer.invoke('open-external', a.url); return true; },
+};
+window.addEventListener('message', async (e) => {
+  const f = $('mdtFrame'), m = e.data || {};
+  if (!f || e.source !== f.contentWindow || !m.mdtCall || !MDT_CALLS[m.mdtCall]) return;
+  try { e.source.postMessage({ mdtReply: true, id: m.id, result: await MDT_CALLS[m.mdtCall](m.args || {}) }, '*'); }
+  catch (err) { e.source.postMessage({ mdtReply: true, id: m.id, error: ((err && err.message) || String(err)).replace(/^.*Error: /, '') }, '*'); }   // « Error invoking remote method … Error: x » → « x »
+});
 
 // ---------- Démarrage ----------
 (async () => {

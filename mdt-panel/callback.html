@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>TXT-DIRECT</title>
+<style>
+  body { background:#000; color:#fff; font:16px -apple-system, "Segoe UI", sans-serif; text-align:center; padding-top:18vh; }
+  .ok { color:#1aff1a; font-size:22px; } .ko { color:#ff2121; font-size:22px; } p { color:#aaa; line-height:1.8; }
+</style>
+</head>
+<body>
+<!-- Page servie par TXT-DIRECT lui-même (http://127.0.0.1) à la fin de la connexion à la Machine du Temps.
+     La clé arrive dans le fragment (#rt=…), qui ne quitte pas le navigateur : on la transmet au logiciel
+     (même adresse locale), puis on l'efface de l'historique. -->
+<div id="t">…</div>
+<p id="p"></p>
+<script>
+(function () {
+  var h = new URLSearchParams(location.hash.slice(1)), s = new URLSearchParams(location.search);
+  var rt = h.get('rt') || '', state = s.get('state') || '';
+  history.replaceState(null, '', '/callback');
+  function done(ok) {
+    var t = document.getElementById('t');
+    t.className = ok ? 'ok' : 'ko';
+    t.textContent = ok ? 'TXT-DIRECT ✓' : 'TXT-DIRECT ✗';
+    document.getElementById('p').innerHTML = ok
+      ? 'Connecté — tu peux fermer cet onglet.<br>Connected — you can close this tab.<br>Ligado — podes fechar este separador.<br>Conectado — puedes cerrar esta pestaña.<br>Verbunden — du kannst diesen Tab schließen.'
+      : 'Échec : relance la connexion depuis TXT-DIRECT.<br>Failed: start again from TXT-DIRECT.<br>Falhou: recomeça no TXT-DIRECT.<br>Error: vuelve a empezar desde TXT-DIRECT.<br>Fehlgeschlagen: in TXT-DIRECT neu starten.';
+  }
+  if (!rt || !state) { done(false); return; }
+  fetch('/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: state, rt: rt }) })
+    .then(function (r) { done(r.ok); }, function () { done(false); });
+})();
+</script>
+</body>
+</html>

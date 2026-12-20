@@ -20,6 +20,7 @@ enum TT {
     static let blue    = Color(red: 0.1, green: 0.25, blue: 1)
     static let magenta = Color(red: 1, green: 0.15, blue: 1)
     static let cyan    = Color(red: 0.1, green: 1, blue: 1)
+    static let orange  = Color(red: 1, green: 0.6, blue: 0.1)
     static let white   = Color(red: 1, green: 1, blue: 1)
     static let dim     = Color(white: 0.55)
     static let panel   = Color(white: 0.09)
@@ -269,10 +270,10 @@ struct TTLabel: View {
 // MARK: - Onglets
 
 enum UITab: Int, CaseIterable, Identifiable {
-    case source = 1, capture, teletext, log, settings
+    case source = 1, capture, teletext, log, settings, mdt
     var id: Int { rawValue }
     var color: Color {
-        switch self { case .source: TT.cyan; case .capture: TT.green; case .teletext: TT.yellow; case .log: TT.magenta; case .settings: TT.red }
+        switch self { case .source: TT.cyan; case .capture: TT.green; case .teletext: TT.yellow; case .log: TT.magenta; case .settings: TT.red; case .mdt: TT.orange }
     }
     var title: String {
         switch self {
@@ -281,6 +282,7 @@ enum UITab: Int, CaseIterable, Identifiable {
         case .teletext: tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext")
         case .log:      tr("Journal", "Log", "Registo", "Registro", "Protokoll")
         case .settings: tr("Paramètres", "Settings", "Definições", "Ajustes", "Einstellungen")
+        case .mdt:      "MDT"
         }
     }
 }
@@ -299,11 +301,13 @@ struct ContentView: View {
                 VStack(spacing: 14) {
                     recordBar
                     // En haut : les écrans
-                    HStack(alignment: .top, spacing: gap) {
-                        VideoPanel(m: m).frame(width: screenW)
-                        TeletextPanel(m: m).frame(width: screenW)
+                    if m.uiTab != .mdt {   // onglet MDT : toute la hauteur pour le formulaire d'envoi
+                        HStack(alignment: .top, spacing: gap) {
+                            VideoPanel(m: m).frame(width: screenW)
+                            TeletextPanel(m: m).frame(width: screenW)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
                     // En bas : les menus, en onglets
                     VStack(spacing: 0) {
                         tabBar
@@ -380,6 +384,7 @@ struct ContentView: View {
         case .teletext: teletextTab
         case .log:      logTab
         case .settings: settingsTab
+        case .mdt:      MDTPanelView(m: m).padding(.horizontal, -16)
         }
     }
 

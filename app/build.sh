@@ -4,12 +4,13 @@ set -e
 cd "${0:A:h}"
 APP="build/TXT-DIRECT.app"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
-swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macos14 -o "$APP/Contents/MacOS/TXTDirect" main.swift teletext.swift htmlexport.swift ui.swift live.swift ndi.swift
+swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macos14 -o "$APP/Contents/MacOS/TXTDirect" main.swift teletext.swift htmlexport.swift ui.swift live.swift ndi.swift mdtpanel.swift
 cp ../teletext-web/bedstead.otf "$APP/Contents/Resources/"
 # Rendu HTML « téléviseur » et décodeur vhs-teletext embarqués : l'app ne dépend plus de ~/vm/vgb100.
 # Le décodeur tourne avec un Python 3.13 autonome embarqué (python-build-standalone, ../python-standalone/python) :
 # rien à installer sur le Mac. Tk, IDLE, pip, en-têtes et tests sont retirés.
 cp -R ../teletext-web "$APP/Contents/Resources/teletext-web"
+cp -R ../mdt-panel "$APP/Contents/Resources/mdt-panel" && cp ../teletext-web/bedstead.otf "$APP/Contents/Resources/mdt-panel/"   # onglet MDT
 mkdir -p "$APP/Contents/Resources/decoder"
 rsync -a --exclude '/include' --exclude '/share' --exclude '/lib/tcl*' --exclude '/lib/tk*' --exclude '/lib/itcl*' \
   --exclude '/lib/thread*' --exclude '/lib/libtcl*' --exclude '/lib/pkgconfig' --exclude '/lib/python3.13/test' \

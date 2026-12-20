@@ -44,6 +44,7 @@ open(out, "wb").write(head + ent + b"".join(data))
 PY
 cp "$B/icon/256.png" "$W/app/icon.png"
 cp "$V/teletext-web/bedstead.otf" "$W/app/"
+rm -rf "$W/app/mdt-panel" && cp -R "$V/mdt-panel" "$W/app/mdt-panel" && cp "$V/teletext-web/bedstead.otf" "$W/app/mdt-panel/"   # onglet MDT
 
 # 4. Application Electron pour Windows
 cd "$W/app"

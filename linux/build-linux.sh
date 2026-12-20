@@ -34,6 +34,7 @@ cp "$V"/teletext-web/{teletext-base.css,teletext.css,teletext-noscanlines.css,cs
 # 3. Icône et police (les mêmes que pour Windows)
 [ -f "$W/app/icon.png" ] || sips -z 256 256 "$W/icon-1024.png" --out "$W/app/icon.png" >/dev/null
 cp "$V/teletext-web/bedstead.otf" "$W/app/"
+rm -rf "$W/app/mdt-panel" && cp -R "$V/mdt-panel" "$W/app/mdt-panel" && cp "$V/teletext-web/bedstead.otf" "$W/app/mdt-panel/"   # onglet MDT
 
 # 4. Application Electron pour Linux
 cd "$W/app"

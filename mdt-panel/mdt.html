@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Onglet 6 « MDT » de TXT-DIRECT : envoi direct des captures à la Machine du Temps.
+     Même page dans l'app Mac (WKWebView) et Windows/Linux (iframe Electron) ; le logiciel fournit
+     un petit pont (connexion, coffre à clés, fichiers, réseau) : voir mdt.js. -->
+<style>
+@font-face { font-family: Bedstead; src: url(bedstead.otf); }
+:root {
+  --black:#000; --red:#ff2121; --green:#1aff1a; --yellow:#ffff1a; --blue:#1a40ff; --magenta:#ff26ff; --cyan:#1affff;
+  --white:#fff; --dim:#8c8c8c; --panel:#171717; --orange:#ff9a1a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #000; color: var(--white); }
+body { font: 14px Bedstead, Consolas, monospace; padding: 14px 16px; user-select: none; -webkit-user-select: none; }
+button, select, input, textarea { font: inherit; }
+.c-dim { color: var(--dim); } .c-red { color: var(--red); } .c-green { color: var(--green); } .c-yellow { color: var(--yellow); } .c-cyan { color: var(--cyan); }
+.btn { border: 0; padding: 4px 10px; cursor: pointer; color: #000; background: var(--orange); text-transform: uppercase; font-size: 13px; line-height: 16px; white-space: nowrap; }
+.btn:hover { filter: brightness(1.15); } .btn:active { filter: brightness(.85); }
+.btn:disabled { opacity: .35; cursor: default; filter: none; }
+.btn.panel { background: var(--panel); color: var(--white); } .btn.green { background: var(--green); } .btn.cyan { background: var(--cyan); }
+.btn.big { font-size: 15px; padding: 7px 16px; }
+.lbl { display: inline-block; padding: 2px 7px; font-size: 12px; text-transform: uppercase; color: #000; }
+.cols { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(300px, 1.1fr) minmax(320px, 1.3fr); gap: 26px; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.h { font-size: 13px; text-transform: uppercase; color: var(--orange); }
+.hint { font-size: 12px; color: var(--dim); line-height: 1.5; white-space: pre-line; }
+.err { color: var(--red); font-size: 13px; white-space: pre-line; user-select: text; }
+.ok { color: var(--green); font-size: 13px; }
+.user { display: flex; gap: 10px; align-items: center; padding: 10px; background: var(--panel); }
+.user img { width: 36px; height: 36px; border-radius: 50%; flex: none; }
+.user .n { color: var(--white); } .user .e { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.form { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; }
+.form label { font-size: 12px; text-transform: uppercase; color: var(--dim); }
+input[type=text], input[type=date], input[type=time], input[type=search], textarea, select {
+  background: #0b0b0b; border: 1px solid #333; color: var(--yellow); padding: 5px 8px; font-size: 14px; outline: none; width: 100%;
+  user-select: text; -webkit-user-select: text; color-scheme: dark; }
+textarea { min-height: 40px; resize: vertical; }
+select { color: var(--white); }
+.choice { display: inline-flex; gap: 4px; }
+.choice .btn { background: var(--panel); color: var(--white); }
+.choice .btn.on.c { background: var(--green); color: #000; } .choice .btn.on.i { background: var(--orange); color: #000; }
+.prev { width: 200px; flex: none; aspect-ratio: 4/3; background: #000; border: 2px solid #2a2a2a; display: block; }
+.sendbox { display: flex; gap: 12px; align-items: flex-start; border-top: 3px solid var(--orange); padding-top: 10px; margin-top: 4px; }
+#btnSend { white-space: normal; text-align: left; }
+.det { font-size: 12px; color: var(--green); }
+.cards { display: flex; flex-direction: column; gap: 4px; }
+.card { display: flex; gap: 10px; align-items: center; padding: 6px; background: var(--panel); cursor: pointer; border: 2px solid transparent; }
+.card.on { border-color: var(--cyan); background: rgba(26,255,255,.12); }
+.card .th { width: 84px; height: 47px; flex: none; background: #222 center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--dim); }
+.card .t1 { font-size: 13px; } .card .t2 { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .tag { font-size: 11px; color: #000; background: var(--green); padding: 0 5px; margin-left: 6px; }
+.card .tag.near { background: var(--yellow); }
+.group { font-size: 11px; text-transform: uppercase; color: var(--dim); margin: 6px 0 2px; }
+a { color: var(--cyan); cursor: pointer; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="cols">
+  <!-- Compte + capture -->
+  <div class="col">
+    <div class="h" data-t="Compte Machine du Temps|Machine du Temps account|Conta Machine du Temps|Cuenta Machine du Temps|Machine-du-Temps-Konto"></div>
+    <div id="acctOut">
+      <div class="hint" data-t="Connecte ton compte pour envoyer tes captures directement dans la Machine du Temps, sans passer par le site.|Connect your account to upload your captures straight to the Machine du Temps, without going through the website.|Liga a tua conta para enviar as capturas diretamente para a Machine du Temps, sem passar pelo site.|Conecta tu cuenta para enviar tus capturas directamente a la Machine du Temps, sin pasar por la web.|Verbinde dein Konto, um deine Aufnahmen direkt in die Machine du Temps hochzuladen, ohne Umweg über die Website."></div>
+      <div class="row" style="margin-top:8px"><button class="btn big" id="btnLogin" data-t="Se connecter|Sign in|Iniciar sessão|Iniciar sesión|Anmelden"></button></div>
+      <div class="hint" id="loginWait"></div>
+    </div>
+    <div id="acctIn" class="hidden">
+      <div class="user"><img id="uPic" alt="" referrerpolicy="no-referrer"><div style="min-width:0"><div class="n" id="uName"></div><div class="e" id="uMail"></div></div></div>
+      <div class="row"><span class="lbl" id="uRole"></span><span class="sp" style="flex:1"></span><button class="btn panel" id="btnLogout" data-t="Se déconnecter|Sign out|Terminar sessão|Cerrar sesión|Abmelden"></button></div>
+    </div>
+    <div class="err" id="acctErr"></div>
+
+    <div class="h" style="margin-top:10px" data-t="Capture à envoyer|Capture to upload|Captura a enviar|Captura que enviar|Hochzuladende Aufnahme"></div>
+    <select id="capSel"></select>
+    <div class="row"><button class="btn panel" id="btnPick" data-t="Autre fichier .t42…|Other .t42 file…|Outro ficheiro .t42…|Otro archivo .t42…|Andere .t42-Datei…"></button><button class="btn panel" id="btnRescan" data-t="Actualiser|Refresh|Atualizar|Actualizar|Aktualisieren"></button></div>
+    <div class="det" id="capInfo"></div>
+    <div class="err" id="capErr"></div>
+    <div class="sendbox">
+      <canvas class="prev" id="prev" width="800" height="600"></canvas>
+      <div class="col" style="gap:8px">
+        <button class="btn big green" id="btnSend" data-t="Envoyer à la Machine du Temps|Upload to the Machine du Temps|Enviar para a Machine du Temps|Enviar a la Machine du Temps|An die Machine du Temps senden"></button>
+        <div id="sendMsg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Informations -->
+  <div class="col">
+    <div class="h" data-t="Informations|Details|Informações|Información|Angaben"></div>
+    <div class="form">
+      <label data-t="Chaîne|Channel|Canal|Cadena|Sender"></label><input type="text" id="fChaine" list="chList" spellcheck="false">
+      <label data-t="Date de diffusion|Broadcast date|Data de emissão|Fecha de emisión|Sendedatum"></label><input type="date" id="fDate">
+      <label data-t="Heure (UTC)|Time (UTC)|Hora (UTC)|Hora (UTC)|Uhrzeit (UTC)"></label><input type="time" id="fTime">
+      <label data-t="Service|Service|Serviço|Servicio|Dienst"></label><input type="text" id="fService" spellcheck="false">
+      <label data-t="État|State|Estado|Estado|Status"></label>
+      <div class="choice" id="fEtat">
+        <button class="btn c" data-v="complet" data-t="Complet|Complete|Completo|Completo|Vollständig"></button>
+        <button class="btn i" data-v="incomplet" data-t="Incomplet|Incomplete|Incompleto|Incompleto|Unvollständig"></button>
+      </div>
+      <label data-t="Notes|Notes|Notas|Notas|Notizen"></label><textarea id="fNotes"></textarea>
+    </div>
+    <datalist id="chList"></datalist>
+    <div class="hint" data-t="Complet : tout le service a été capté (toutes les pages et sous-pages). Incomplet : enregistrement court, pages manquantes ou abîmées.|Complete: the whole service was captured (all pages and subpages). Incomplete: short recording, missing or damaged pages.|Completo: foi captado todo o serviço (todas as páginas e subpáginas). Incompleto: gravação curta, páginas em falta ou danificadas.|Completo: se captó todo el servicio (todas las páginas y subpáginas). Incompleto: grabación corta, páginas que faltan o dañadas.|Vollständig: der ganze Dienst wurde erfasst (alle Seiten und Unterseiten). Unvollständig: kurze Aufnahme, fehlende oder beschädigte Seiten."></div>
+  </div>
+
+  <!-- Archive liée -->
+  <div class="col">
+    <div class="h" data-t="Archive liée|Linked archive|Arquivo ligado|Archivo vinculado|Verknüpftes Archiv"></div>
+    <input type="search" id="aSearch" spellcheck="false">
+    <div class="cards" id="aList"></div>
+  </div>
+</div>
+
+
+<script src="mdt-teletext.js"></script>
+<script src="mdt.js"></script>
+</body>
+</html>
