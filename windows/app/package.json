@@ -1,7 +1,7 @@
 {
   "name": "txt-direct",
   "productName": "TXT-DIRECT",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Capture VBI et télétexte des cassettes VHS (August VGB100, Hauppauge USB-Live 2)",
   "main": "main.js",
   "private": true,
