@@ -34,13 +34,13 @@ enum TTCharset: Int, CaseIterable, Identifiable {
     var id: Int { rawValue }
     var label: String {
         switch self {
-        case .english: return tr("Anglais", "English", "Inglês")
-        case .german: return tr("Allemand", "German", "Alemão")
-        case .swedish: return tr("Suédois / Finnois", "Swedish / Finnish", "Sueco / Finlandês")
-        case .italian: return tr("Italien", "Italian", "Italiano")
-        case .french: return tr("Français", "French", "Francês")
-        case .spanish: return tr("Espagnol / Portugais", "Spanish / Portuguese", "Espanhol / Português")
-        case .czech: return tr("Tchèque / Slovaque", "Czech / Slovak", "Checo / Eslovaco")
+        case .english: return tr("Anglais", "English", "Inglês", "Inglés", "Englisch")
+        case .german: return tr("Allemand", "German", "Alemão", "Alemán", "Deutsch")
+        case .swedish: return tr("Suédois / Finnois", "Swedish / Finnish", "Sueco / Finlandês", "Sueco / Finés", "Schwedisch / Finnisch")
+        case .italian: return tr("Italien", "Italian", "Italiano", "Italiano", "Italienisch")
+        case .french: return tr("Français", "French", "Francês", "Francés", "Französisch")
+        case .spanish: return tr("Espagnol / Portugais", "Spanish / Portuguese", "Espanhol / Português", "Español / Portugués", "Spanisch / Portugiesisch")
+        case .czech: return tr("Tchèque / Slovaque", "Czech / Slovak", "Checo / Eslovaco", "Checo / Eslovaco", "Tschechisch / Slowakisch")
         }
     }
 }

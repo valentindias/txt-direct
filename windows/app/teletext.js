@@ -25,9 +25,9 @@ const NAT_TABLES = [
   ['#', 'ů', 'č', 'ť', 'ž', 'ý', 'í', 'ř', 'é', 'á', 'ě', 'ú', 'š'],   // tchèque / slovaque
 ];
 const CHARSET_NAMES = [
-  ['Anglais', 'English', 'Inglês'], ['Allemand', 'German', 'Alemão'], ['Suédois / Finnois', 'Swedish / Finnish', 'Sueco / Finlandês'],
-  ['Italien', 'Italian', 'Italiano'], ['Français', 'French', 'Francês'], ['Espagnol / Portugais', 'Spanish / Portuguese', 'Espanhol / Português'],
-  ['Tchèque / Slovaque', 'Czech / Slovak', 'Checo / Eslovaco'],
+  ['Anglais', 'English', 'Inglês', 'Inglés', 'Englisch'], ['Allemand', 'German', 'Alemão', 'Alemán', 'Deutsch'], ['Suédois / Finnois', 'Swedish / Finnish', 'Sueco / Finlandês', 'Sueco / Finés', 'Schwedisch / Finnisch'],
+  ['Italien', 'Italian', 'Italiano', 'Italiano', 'Italienisch'], ['Français', 'French', 'Francês', 'Francés', 'Französisch'], ['Espagnol / Portugais', 'Spanish / Portuguese', 'Espanhol / Português', 'Español / Portugués', 'Spanisch / Portugiesisch'],
+  ['Tchèque / Slovaque', 'Czech / Slovak', 'Checo / Eslovaco', 'Checo / Eslovaco', 'Tschechisch / Slowakisch'],
 ];
 function ttChar(b, national) {
   const i = NAT_POS.indexOf(b);

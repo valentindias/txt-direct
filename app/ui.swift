@@ -227,7 +227,7 @@ struct VBIStrip: View {
             }
         }
         .overlay(Rectangle().stroke(TT.magenta.opacity(0.5), lineWidth: 1))
-        .help(tr("Signal VBI : motifs verticaux réguliers = télétexte · lignes grises unies = pas de données. Non enregistré.", "VBI signal: regular vertical patterns = teletext · plain grey lines = no data. Not recorded.", "Sinal VBI: padrões verticais regulares = teletexto · linhas cinzentas lisas = sem dados. Não gravado."))
+        .help(tr("Signal VBI : motifs verticaux réguliers = télétexte · lignes grises unies = pas de données. Non enregistré.", "VBI signal: regular vertical patterns = teletext · plain grey lines = no data. Not recorded.", "Sinal VBI: padrões verticais regulares = teletexto · linhas cinzentas lisas = sem dados. Não gravado.", "Señal VBI: patrones verticales regulares = teletexto · líneas grises lisas = sin datos. No se graba.", "VBI-Signal: regelmäßige senkrechte Muster = Videotext · einfarbig graue Zeilen = keine Daten. Wird nicht aufgezeichnet."))
     }
 }
 
@@ -276,11 +276,11 @@ enum UITab: Int, CaseIterable, Identifiable {
     }
     var title: String {
         switch self {
-        case .source:   tr("Source", "Source", "Fonte")
-        case .capture:  tr("Capture", "Capture", "Captura")
-        case .teletext: tr("Télétexte", "Teletext", "Teletexto")
-        case .log:      tr("Journal", "Log", "Registo")
-        case .settings: tr("Paramètres", "Settings", "Definições")
+        case .source:   tr("Source", "Source", "Fonte", "Fuente", "Quelle")
+        case .capture:  tr("Capture", "Capture", "Captura", "Captura", "Aufnahme")
+        case .teletext: tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext")
+        case .log:      tr("Journal", "Log", "Registo", "Registro", "Protokoll")
+        case .settings: tr("Paramètres", "Settings", "Definições", "Ajustes", "Einstellungen")
         }
     }
 }
@@ -358,11 +358,11 @@ struct ContentView: View {
     var recordBar: some View {
         HStack(spacing: 12) {
             if m.isCapturing {
-                Button { m.stopCapture() } label: { Text("■ " + ttUpper(tr("Arrêter", "Stop", "Parar"))) }
+                Button { m.stopCapture() } label: { Text("■ " + ttUpper(tr("Arrêter", "Stop", "Parar", "Detener", "Stopp"))) }
                     .buttonStyle(TTButtonStyle(bg: TT.red, fg: TT.white, size: 16))
                     .keyboardShortcut(".", modifiers: [.command])
             } else {
-                Button { m.startCapture() } label: { Text("● " + ttUpper(tr("Enregistrer", "Record", "Gravar"))) }
+                Button { m.startCapture() } label: { Text("● " + ttUpper(tr("Enregistrer", "Record", "Gravar", "Grabar", "Aufnehmen"))) }
                     .buttonStyle(TTButtonStyle(bg: TT.green, size: 16))
                     .disabled(!m.deviceReady || m.isDecoding)
                     .keyboardShortcut("r", modifiers: [.command])
@@ -385,11 +385,11 @@ struct ContentView: View {
 
     @ViewBuilder var captureHint: some View {
         if !m.isCapturing && !m.host.present {
-            TTHint(text: tr("Branche d'abord le boîtier.", "Plug in the device first.", "Liga primeiro o dispositivo."), color: TT.yellow)
+            TTHint(text: tr("Branche d'abord le boîtier.", "Plug in the device first.", "Liga primeiro o dispositivo.", "Conecta primero el dispositivo.", "Schließe zuerst das Gerät an."), color: TT.yellow)
         } else if !m.isCapturing && m.deviceBusy {
-            TTHint(text: tr("Débranche puis rebranche le boîtier.", "Unplug and replug the device.", "Desliga e volta a ligar o dispositivo."), color: TT.red)
+            TTHint(text: tr("Débranche puis rebranche le boîtier.", "Unplug and replug the device.", "Desliga e volta a ligar o dispositivo.", "Desconecta y vuelve a conectar el dispositivo.", "Gerät abziehen und wieder anschließen."), color: TT.red)
         } else if m.isCapturing && !m.captureReady {
-            TTHint(text: tr("Initialisation du boîtier…", "Initialising the device…", "A inicializar o dispositivo…"), color: TT.yellow)
+            TTHint(text: tr("Initialisation du boîtier…", "Initialising the device…", "A inicializar o dispositivo…", "Inicializando el dispositivo…", "Gerät wird initialisiert…"), color: TT.yellow)
         } else if m.isCapturing {
             HStack(spacing: 10) {
                 TTText("● REC", size: 15, color: TT.red)
@@ -404,7 +404,7 @@ struct ContentView: View {
     var sourceTab: some View {
         HStack(alignment: .top, spacing: 30) {
             VStack(alignment: .leading, spacing: 10) {
-                TTText(tr("Boîtier de capture", "Capture device", "Dispositivo de captura"), size: 13, color: TT.cyan, upper: true)
+                TTText(tr("Boîtier de capture", "Capture device", "Dispositivo de captura", "Dispositivo de captura", "Aufnahmegerät"), size: 13, color: TT.cyan, upper: true)
                 ForEach(CaptureDevice.allCases) { d in
                     let sel = d == m.device
                     Button { m.device = d } label: {
@@ -418,8 +418,8 @@ struct ContentView: View {
                                     TTText(d.label, size: 16)
                                     deviceTag(d)
                                     if d.untested {
-                                        TTChip(text: ttUpper(tr("Non testé", "Untested", "Não testado")), bg: TT.yellow, fg: TT.black, size: 13)
-                                            .help(tr("Pris en charge d'après le pilote Linux, pas encore essayé sur ce boîtier.", "Supported according to the Linux driver, not yet tried on this device.", "Suportado segundo o controlador Linux, ainda não testado neste dispositivo."))
+                                        TTChip(text: ttUpper(tr("Non testé", "Untested", "Não testado", "No probado", "Ungetestet")), bg: TT.yellow, fg: TT.black, size: 13)
+                                            .help(tr("Pris en charge d'après le pilote Linux, pas encore essayé sur ce boîtier.", "Supported according to the Linux driver, not yet tried on this device.", "Suportado segundo o controlador Linux, ainda não testado neste dispositivo.", "Compatible según el controlador de Linux, aún no probado con este dispositivo.", "Laut Linux-Treiber unterstützt, mit diesem Gerät noch nicht getestet."))
                                     }
                                 }
                                 TTText("\(d.chip) · \(d.usbID) · " + deviceStatus(d), size: 12, color: TT.dim)
@@ -434,37 +434,37 @@ struct ContentView: View {
                     .disabled(m.isCapturing && !sel)
                 }
                 if !m.host.present {
-                    TTHint(text: tr("Branche le boîtier sur un port USB du Mac : il sera détecté automatiquement.", "Plug the device into a USB port on the Mac: it will be detected automatically.", "Liga o dispositivo a uma porta USB do Mac: será detetado automaticamente."), color: TT.yellow)
+                    TTHint(text: tr("Branche le boîtier sur un port USB du Mac : il sera détecté automatiquement.", "Plug the device into a USB port on the Mac: it will be detected automatically.", "Liga o dispositivo a uma porta USB do Mac: será detetado automaticamente.", "Conecta el dispositivo a un puerto USB del Mac: se detectará automáticamente.", "Schließe das Gerät an einen USB-Anschluss des Mac an: Es wird automatisch erkannt."), color: TT.yellow)
                 } else if m.deviceBusy {
-                    TTHint(text: tr("Bloqué par macOS après un arrêt brutal : débranche puis rebranche le boîtier.", "Locked by macOS after a forced stop: unplug and replug the device.", "Bloqueado pelo macOS após uma paragem forçada: desliga e volta a ligar o dispositivo."), color: TT.red)
+                    TTHint(text: tr("Bloqué par macOS après un arrêt brutal : débranche puis rebranche le boîtier.", "Locked by macOS after a forced stop: unplug and replug the device.", "Bloqueado pelo macOS após uma paragem forçada: desliga e volta a ligar o dispositivo.", "Bloqueado por macOS tras una parada brusca: desconecta y vuelve a conectar el dispositivo.", "Nach einem abrupten Stopp von macOS gesperrt: Gerät abziehen und wieder anschließen."), color: TT.red)
                 } else if m.host.hubs > 0 {
-                    TTHint(text: tr("Astuce : branche-le directement sur le Mac plutôt que via un hub.", "Tip: plug it directly into the Mac rather than through a hub.", "Dica: liga-o diretamente ao Mac em vez de usar um hub."))
+                    TTHint(text: tr("Astuce : branche-le directement sur le Mac plutôt que via un hub.", "Tip: plug it directly into the Mac rather than through a hub.", "Dica: liga-o diretamente ao Mac em vez de usar um hub.", "Consejo: conéctalo directamente al Mac en lugar de a través de un hub.", "Tipp: Schließe es direkt am Mac an statt über einen Hub."))
                 }
-                TTHint(text: tr("Le boîtier branché est choisi automatiquement.", "The plugged-in device is selected automatically.", "O dispositivo ligado é escolhido automaticamente."))
+                TTHint(text: tr("Le boîtier branché est choisi automatiquement.", "The plugged-in device is selected automatically.", "O dispositivo ligado é escolhido automaticamente.", "El dispositivo conectado se elige automáticamente.", "Das angeschlossene Gerät wird automatisch ausgewählt."))
             }
             .frame(maxWidth: 620, alignment: .leading)
             VStack(alignment: .leading, spacing: 10) {
-                TTText(tr("Entrée", "Input", "Entrada"), size: 13, color: TT.cyan, upper: true)
+                TTText(tr("Entrée", "Input", "Entrada", "Entrada", "Eingang"), size: 13, color: TT.cyan, upper: true)
                 TTChoice(selection: $m.input, options: m.device.inputs.map { ($0, $0.label) }, color: TT.cyan)
                     .disabled(m.isCapturing)
-                TTHint(text: tr("Relie la sortie vidéo du magnétoscope (ou de toute autre source analogique) à cette entrée.", "Connect the VCR's video output (or any other analogue source) to this input.", "Liga a saída de vídeo do videogravador (ou de outra fonte analógica) a esta entrada."))
+                TTHint(text: tr("Relie la sortie vidéo du magnétoscope (ou de toute autre source analogique) à cette entrée.", "Connect the VCR's video output (or any other analogue source) to this input.", "Liga a saída de vídeo do videogravador (ou de outra fonte analógica) a esta entrada.", "Conecta la salida de vídeo del reproductor VHS (o de cualquier otra fuente analógica) a esta entrada.", "Verbinde den Videoausgang des Videorekorders (oder einer anderen analogen Quelle) mit diesem Eingang."))
             }
         }
     }
 
     func deviceStatus(_ d: CaptureDevice) -> String {
         if d == m.device { return m.host.description.replacingOccurrences(of: " (480 Mb/s)", with: "") }
-        return m.plugged.contains(d) ? tr("Branché", "Connected", "Ligado") : tr("Non branché", "Not connected", "Não ligado")
+        return m.plugged.contains(d) ? tr("Branché", "Connected", "Ligado", "Conectado", "Verbunden") : tr("Non branché", "Not connected", "Não ligado", "No conectado", "Nicht verbunden")
     }
 
     func deviceTag(_ d: CaptureDevice) -> some View {
         let here = d == m.device ? m.host.present : m.plugged.contains(d)
         let (label, bg, fg): (String, Color, Color) =
-            !here ? (tr("ABSENT", "MISSING", "AUSENTE"), TT.red, TT.white)
-            : d != m.device ? (ttUpper(tr("Branché", "Connected", "Ligado")), TT.cyan, TT.black)
-            : m.deviceBusy ? (ttUpper(tr("BLOQUÉ", "LOCKED", "BLOQUEADO")), TT.red, TT.white)
+            !here ? (tr("ABSENT", "MISSING", "AUSENTE", "AUSENTE", "FEHLT"), TT.red, TT.white)
+            : d != m.device ? (ttUpper(tr("Branché", "Connected", "Ligado", "Conectado", "Verbunden")), TT.cyan, TT.black)
+            : m.deviceBusy ? (ttUpper(tr("BLOQUÉ", "LOCKED", "BLOQUEADO", "BLOQUEADO", "GESPERRT")), TT.red, TT.white)
             : m.host.speed == 1 ? ("USB 1.1", TT.yellow, TT.black)
-            : (ttUpper(tr("PRÊT", "READY", "PRONTO")), TT.green, TT.black)
+            : (ttUpper(tr("PRÊT", "READY", "PRONTO", "LISTO", "BEREIT")), TT.green, TT.black)
         return TTChip(text: label, bg: bg, fg: fg, size: 13)
     }
 
@@ -474,7 +474,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
                     GridRow {
-                        TTText(tr("Nom", "Name", "Nome"), size: 13, color: TT.cyan, upper: true)
+                        TTText(tr("Nom", "Name", "Nome", "Nombre", "Name"), size: 13, color: TT.cyan, upper: true)
                         TextField("", text: $m.captureName)
                             .textFieldStyle(.plain)
                             .font(TT.font(15))
@@ -483,20 +483,20 @@ struct ContentView: View {
                             .background(TT.blue)
                     }
                     GridRow {
-                        TTText(tr("Dossier", "Folder", "Pasta"), size: 13, color: TT.cyan, upper: true)
+                        TTText(tr("Dossier", "Folder", "Pasta", "Carpeta", "Ordner"), size: 13, color: TT.cyan, upper: true)
                         HStack {
                             TTText(m.outFolder.path.replacingOccurrences(of: home.path, with: "~"), size: 13)
                                 .lineLimit(1).truncationMode(.middle)
                             Spacer()
-                            Button(ttUpper(tr("Choisir", "Choose", "Escolher"))) { m.chooseFolder() }
+                            Button(ttUpper(tr("Choisir", "Choose", "Escolher", "Elegir", "Wählen"))) { m.chooseFolder() }
                                 .buttonStyle(TTButtonStyle(bg: TT.cyan, size: 12))
                         }
                     }
                     GridRow {
-                        TTText(tr("Durée", "Duration", "Duração"), size: 13, color: TT.cyan, upper: true)
+                        TTText(tr("Durée", "Duration", "Duração", "Duración", "Dauer"), size: 13, color: TT.cyan, upper: true)
                         HStack(spacing: 10) {
                             TTChoice(selection: $m.limitDuration,
-                                     options: [(false, tr("Jusqu'à l'arrêt", "Until stopped", "Até parar")), (true, tr("Fixe", "Fixed", "Fixa"))],
+                                     options: [(false, tr("Jusqu'à l'arrêt", "Until stopped", "Até parar", "Hasta la parada", "Bis zum Stopp")), (true, tr("Fixe", "Fixed", "Fixa", "Fija", "Fest"))],
                                      color: TT.green)
                             if m.limitDuration {
                                 Button("−") { m.durationMinutes = max(5, m.durationMinutes - 5) }
@@ -508,9 +508,9 @@ struct ContentView: View {
                         }
                     }
                 }
-                TTCheck(isOn: $m.autoDecode, label: tr("Décoder le télétexte en direct", "Decode teletext live", "Descodificar o teletexto em direto"))
+                TTCheck(isOn: $m.autoDecode, label: tr("Décoder le télétexte en direct", "Decode teletext live", "Descodificar o teletexto em direto", "Decodificar el teletexto en directo", "Videotext live dekodieren"))
                 HStack(spacing: 10) {
-                    TTCheck(isOn: $m.autoStop, label: tr("Arrêt automatique sans télétexte depuis", "Stop automatically with no teletext for", "Parar automaticamente sem teletexto há"))
+                    TTCheck(isOn: $m.autoStop, label: tr("Arrêt automatique sans télétexte depuis", "Stop automatically with no teletext for", "Parar automaticamente sem teletexto há", "Parada automática sin teletexto desde hace", "Automatisch stoppen ohne Videotext seit"))
                     Button("−") { m.autoStopMinutes = max(1, m.autoStopMinutes - 1) }
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.green, size: 13))
                     TTText("\(m.autoStopMinutes) MIN", size: 14, color: m.autoStop ? TT.yellow : TT.dim).monospacedDigit()
@@ -518,17 +518,17 @@ struct ContentView: View {
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.green, size: 13))
                 }
                 .disabled(!m.autoDecode)
-                .help(tr("Utile en fin de cassette : le magnétoscope n'envoie plus que de l'écran bleu. Nécessite le décodage en direct.", "Useful at the end of a tape: the VCR only sends a blue screen. Requires live decoding.", "Útil no fim da cassete: o videogravador só envia ecrã azul. Requer a descodificação em direto."))
-                TTCheck(isOn: $m.videoPreviewOn, label: tr("Aperçu vidéo et son en direct (rien n'est enregistré)", "Live video and sound preview (nothing is recorded)", "Pré-visualização de vídeo e som em direto (nada é gravado)"))
+                .help(tr("Utile en fin de cassette : le magnétoscope n'envoie plus que de l'écran bleu. Nécessite le décodage en direct.", "Useful at the end of a tape: the VCR only sends a blue screen. Requires live decoding.", "Útil no fim da cassete: o videogravador só envia ecrã azul. Requer a descodificação em direto.", "Útil al final de la cinta: el reproductor ya solo envía la pantalla azul. Requiere la decodificación en directo.", "Nützlich am Bandende: Der Videorekorder sendet nur noch ein blaues Bild. Erfordert die Live-Dekodierung."))
+                TTCheck(isOn: $m.videoPreviewOn, label: tr("Aperçu vidéo et son en direct (rien n'est enregistré)", "Live video and sound preview (nothing is recorded)", "Pré-visualização de vídeo e som em direto (nada é gravado)", "Vista previa de vídeo y sonido en directo (no se graba nada)", "Live-Vorschau von Bild und Ton (es wird nichts aufgezeichnet)"))
             }
             .disabled(m.isCapturing)
             .frame(width: 560, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 12) {
                 if m.isCapturing && m.lowRateSeconds >= 15 {
-                    TTHint(text: tr("Débit faible : des lignes VBI sont perdues. Le recoupement des pages compensera en partie.", "Low rate: VBI lines are being lost. Page cross-checking will partly make up for it.", "Débito baixo: perdem-se linhas VBI. O cruzamento das páginas compensará em parte."), color: TT.yellow)
+                    TTHint(text: tr("Débit faible : des lignes VBI sont perdues. Le recoupement des pages compensera en partie.", "Low rate: VBI lines are being lost. Page cross-checking will partly make up for it.", "Débito baixo: perdem-se linhas VBI. O cruzamento das páginas compensará em parte.", "Caudal bajo: se pierden líneas VBI. El cotejo de las páginas lo compensará en parte.", "Niedrige Rate: VBI-Zeilen gehen verloren. Der Seitenabgleich gleicht das teilweise aus."), color: TT.yellow)
                 } else {
-                    TTHint(text: tr("Seules les lignes VBI sont enregistrées (fichier .vbi, ≈ 4,7 Go par heure). Le télétexte en est extrait en direct ; l'image n'est qu'un aperçu.", "Only the VBI lines are recorded (.vbi file, ≈ 4.7 GB per hour). Teletext is extracted live; the picture is only a preview.", "Só as linhas VBI são gravadas (ficheiro .vbi, ≈ 4,7 GB por hora). O teletexto é extraído em direto; a imagem é só uma pré-visualização."))
+                    TTHint(text: tr("Seules les lignes VBI sont enregistrées (fichier .vbi, ≈ 4,7 Go par heure). Le télétexte en est extrait en direct ; l'image n'est qu'un aperçu.", "Only the VBI lines are recorded (.vbi file, ≈ 4.7 GB per hour). Teletext is extracted live; the picture is only a preview.", "Só as linhas VBI são gravadas (ficheiro .vbi, ≈ 4,7 GB por hora). O teletexto é extraído em direto; a imagem é só uma pré-visualização.", "Solo se graban las líneas VBI (archivo .vbi, ≈ 4,7 GB por hora). El teletexto se extrae en directo; la imagen es solo una vista previa.", "Nur die VBI-Zeilen werden aufgezeichnet (.vbi-Datei, ≈ 4,7 GB pro Stunde). Der Videotext wird live extrahiert; das Bild ist nur eine Vorschau."))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -539,28 +539,28 @@ struct ContentView: View {
     var teletextTab: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                TTText(m.selectedVBI?.lastPathComponent ?? tr("Aucun fichier .vbi", "No .vbi file", "Nenhum ficheiro .vbi"), size: 13)
+                TTText(m.selectedVBI?.lastPathComponent ?? tr("Aucun fichier .vbi", "No .vbi file", "Nenhum ficheiro .vbi", "Ningún archivo .vbi", "Keine .vbi-Datei"), size: 13)
                     .lineLimit(1).truncationMode(.middle)
                 if let v = m.selectedVBI {
                     TTText(formatBytes(fileSize(v)), size: 12, color: TT.cyan)
                 }
                 if m.packets > 0 && !m.isDecoding {
-                    TTText("· \(m.packets) " + tr("paquets", "packets", "pacotes"), size: 12, color: TT.dim)
+                    TTText("· \(m.packets) " + tr("paquets", "packets", "pacotes", "paquetes", "Pakete"), size: 12, color: TT.dim)
                 }
                 Spacer()
                 if m.isDecoding && m.liveDecoding && m.isCapturing {
-                    TTText(tr("Décodé", "Decoded", "Descodificado") + " " + formatDuration(m.decodedSeconds), size: 12, color: TT.cyan)
-                    TTText(tr("retard", "lag", "atraso") + " " + (m.decodeLag < 1 ? "—" : "\(Int(m.decodeLag.rounded())) s"), size: 12,
+                    TTText(tr("Décodé", "Decoded", "Descodificado", "Decodificado", "Dekodiert") + " " + formatDuration(m.decodedSeconds), size: 12, color: TT.cyan)
+                    TTText(tr("retard", "lag", "atraso", "retraso", "Verzögerung") + " " + (m.decodeLag < 1 ? "—" : "\(Int(m.decodeLag.rounded())) s"), size: 12,
                            color: m.decodeLag < 15 ? TT.green : (m.decodeLag < 60 ? TT.yellow : TT.red))
                 }
-                Button(ttUpper(tr("Ouvrir", "Open", "Abrir"))) { m.chooseVBI() }
+                Button(ttUpper(tr("Ouvrir", "Open", "Abrir", "Abrir", "Öffnen"))) { m.chooseVBI() }
                     .buttonStyle(TTButtonStyle(bg: TT.cyan, size: 12))
                     .disabled(m.isDecoding || m.isCapturing)
                 if m.isDecoding {
-                    Button(ttUpper(tr("Annuler", "Cancel", "Cancelar"))) { m.cancelDecode() }
+                    Button(ttUpper(tr("Annuler", "Cancel", "Cancelar", "Cancelar", "Abbrechen"))) { m.cancelDecode() }
                         .buttonStyle(TTButtonStyle(bg: TT.red, fg: TT.white, size: 12))
                 } else {
-                    Button(ttUpper(tr("Extraire", "Extract", "Extrair"))) { m.decode() }
+                    Button(ttUpper(tr("Extraire", "Extract", "Extrair", "Extraer", "Extrahieren"))) { m.decode() }
                         .buttonStyle(TTButtonStyle(bg: TT.yellow, size: 12))
                         .disabled(m.selectedVBI == nil || m.isCapturing || !FileManager.default.fileExists(atPath: m.selectedVBI?.path ?? ""))
                 }
@@ -570,7 +570,7 @@ struct ContentView: View {
                     if m.htmlDir != nil {
                         Button("WEB") { m.openIndex() }
                             .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.cyan, size: 12))
-                            .help(tr("Pages HTML archivées, au rendu téléviseur", "Archived HTML pages, rendered like a TV", "Páginas HTML arquivadas, com aspeto de televisor"))
+                            .help(tr("Pages HTML archivées, au rendu téléviseur", "Archived HTML pages, rendered like a TV", "Páginas HTML arquivadas, com aspeto de televisor", "Páginas HTML archivadas, con aspecto de televisor", "Archivierte HTML-Seiten im Fernseh-Look"))
                     }
                 }
             }
@@ -583,14 +583,14 @@ struct ContentView: View {
                 }
             }
             if m.isDecoding && m.liveDecoding && m.decodeLag >= 60 {
-                TTHint(text: tr("Le décodage prend du retard : il continuera après l'arrêt, rien n'est perdu.", "Decoding is falling behind: it will continue after stopping, nothing is lost.", "A descodificação está atrasada: continuará depois de parar, nada se perde."), color: TT.yellow)
+                TTHint(text: tr("Le décodage prend du retard : il continuera après l'arrêt, rien n'est perdu.", "Decoding is falling behind: it will continue after stopping, nothing is lost.", "A descodificação está atrasada: continuará depois de parar, nada se perde.", "La decodificación va con retraso: continuará tras la parada, no se pierde nada.", "Die Dekodierung hängt hinterher: Sie läuft nach dem Stopp weiter, nichts geht verloren."), color: TT.yellow)
             }
             if !m.ttPages.isEmpty {
                 HStack(spacing: 8) {
-                    TTChip(text: ttUpper(tr("INDEX", "INDEX", "ÍNDICE")), bg: TT.yellow)
-                    TTText(tr("\(m.ttPages.count) pages reçues", "\(m.ttPages.count) pages received", "\(m.ttPages.count) páginas recebidas"), size: 13, color: TT.yellow, upper: true)
+                    TTChip(text: ttUpper(tr("INDEX", "INDEX", "ÍNDICE", "ÍNDICE", "INDEX")), bg: TT.yellow)
+                    TTText(tr("\(m.ttPages.count) pages reçues", "\(m.ttPages.count) pages received", "\(m.ttPages.count) páginas recebidas", "\(m.ttPages.count) páginas recibidas", "\(m.ttPages.count) Seiten empfangen"), size: 13, color: TT.yellow, upper: true)
                     Spacer()
-                    TTText(tr("3 chiffres = page · ↑↓ · ←→ · R", "3 digits = page · ↑↓ · ←→ · R", "3 algarismos = página · ↑↓ · ←→ · R"), size: 11, color: TT.dim)
+                    TTText(tr("3 chiffres = page · ↑↓ · ←→ · R", "3 digits = page · ↑↓ · ←→ · R", "3 algarismos = página · ↑↓ · ←→ · R", "3 cifras = página · ↑↓ · ←→ · R", "3 Ziffern = Seite · ↑↓ · ←→ · R"), size: 11, color: TT.dim)
                 }
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 4)], spacing: 4) {
@@ -610,16 +610,16 @@ struct ContentView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .help(p.subs.count > 1 ? tr("Page \(p.label) · \(p.subs.count) sous-pages", "Page \(p.label) · \(p.subs.count) subpages", "Página \(p.label) · \(p.subs.count) subpáginas") : tr("Page \(p.label)", "Page \(p.label)", "Página \(p.label)"))
+                            .help(p.subs.count > 1 ? tr("Page \(p.label) · \(p.subs.count) sous-pages", "Page \(p.label) · \(p.subs.count) subpages", "Página \(p.label) · \(p.subs.count) subpáginas", "Página \(p.label) · \(p.subs.count) subpáginas", "Seite \(p.label) · \(p.subs.count) Unterseiten") : tr("Page \(p.label)", "Page \(p.label)", "Página \(p.label)", "Página \(p.label)", "Seite \(p.label)"))
                         }
                     }
                 }
                 .scrollIndicators(.never)
                 .frame(maxHeight: .infinity)
             } else if m.packets > 0 && !m.isDecoding {
-                TTHint(text: tr("Des paquets ont été décodés, mais aucune page complète n'a été reconstituée.", "Packets were decoded, but no complete page could be rebuilt.", "Foram descodificados pacotes, mas nenhuma página completa foi reconstituída."))
+                TTHint(text: tr("Des paquets ont été décodés, mais aucune page complète n'a été reconstituée.", "Packets were decoded, but no complete page could be rebuilt.", "Foram descodificados pacotes, mas nenhuma página completa foi reconstituída.", "Se han decodificado paquetes, pero no se ha podido reconstruir ninguna página completa.", "Es wurden Pakete dekodiert, aber keine vollständige Seite rekonstruiert."))
             } else if !m.isDecoding {
-                TTHint(text: tr("Le télétexte est décodé en direct pendant l'enregistrement (puce graphique du Mac). Pour un ancien fichier : Ouvrir puis Extraire.", "Teletext is decoded live while recording (Mac GPU). For an older file: Open, then Extract.", "O teletexto é descodificado em direto durante a gravação (GPU do Mac). Para um ficheiro antigo: Abrir e Extrair."))
+                TTHint(text: tr("Le télétexte est décodé en direct pendant l'enregistrement (puce graphique du Mac). Pour un ancien fichier : Ouvrir puis Extraire.", "Teletext is decoded live while recording (Mac GPU). For an older file: Open, then Extract.", "O teletexto é descodificado em direto durante a gravação (GPU do Mac). Para um ficheiro antigo: Abrir e Extrair.", "El teletexto se decodifica en directo durante la grabación (GPU del Mac). Para un archivo antiguo: Abrir y luego Extraer.", "Der Videotext wird während der Aufnahme live dekodiert (GPU des Mac). Für eine ältere Datei: Öffnen, dann Extrahieren."))
             }
         }
     }
@@ -628,7 +628,7 @@ struct ContentView: View {
     var settingsTab: some View {
         HStack(alignment: .top, spacing: 30) {
             VStack(alignment: .leading, spacing: 9) {
-                TTText(tr("Langue", "Language", "Idioma"), size: 13, color: TT.red, upper: true)
+                TTText(tr("Langue", "Language", "Idioma", "Idioma", "Sprache"), size: 13, color: TT.red, upper: true)
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Lang.allCases) { l in
                         Button { m.lang = l } label: { Text(ttUpper(l.label)).frame(width: 110, alignment: .leading) }
@@ -637,21 +637,21 @@ struct ContentView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 9) {
-                TTText(tr("Fichiers produits", "Output files", "Ficheiros produzidos"), size: 13, color: TT.red, upper: true)
-                TTCheck(isOn: $m.keepRawT42, label: tr("Paquets bruts (.t42)", "Raw packets (.t42)", "Pacotes brutos (.t42)"), color: TT.red)
-                TTCheck(isOn: $m.makeSquash, label: tr("Version corrigée (-squash.t42)", "Corrected version (-squash.t42)", "Versão corrigida (-squash.t42)"), color: TT.red)
-                TTCheck(isOn: $m.makeHTML, label: tr("Pages HTML (-html)", "HTML pages (-html)", "Páginas HTML (-html)"), color: TT.red)
+                TTText(tr("Fichiers produits", "Output files", "Ficheiros produzidos", "Archivos generados", "Erzeugte Dateien"), size: 13, color: TT.red, upper: true)
+                TTCheck(isOn: $m.keepRawT42, label: tr("Paquets bruts (.t42)", "Raw packets (.t42)", "Pacotes brutos (.t42)", "Paquetes brutos (.t42)", "Rohpakete (.t42)"), color: TT.red)
+                TTCheck(isOn: $m.makeSquash, label: tr("Version corrigée (-squash.t42)", "Corrected version (-squash.t42)", "Versão corrigida (-squash.t42)", "Versión corregida (-squash.t42)", "Korrigierte Fassung (-squash.t42)"), color: TT.red)
+                TTCheck(isOn: $m.makeHTML, label: tr("Pages HTML (-html)", "HTML pages (-html)", "Páginas HTML (-html)", "Páginas HTML (-html)", "HTML-Seiten (-html)"), color: TT.red)
                 TTCheck(isOn: Binding(get: { !m.keepVBI }, set: { m.keepVBI = !$0 }),
-                        label: tr("Supprimer le .vbi après extraction", "Delete the .vbi after extraction", "Apagar o .vbi após a extração"), color: TT.red)
+                        label: tr("Supprimer le .vbi après extraction", "Delete the .vbi after extraction", "Apagar o .vbi após a extração", "Eliminar el .vbi tras la extracción", ".vbi nach der Extraktion löschen"), color: TT.red)
                 TTHint(text: !m.keepVBI
-                       ? tr("Gagne ≈ 4,7 Go par heure, mais une nouvelle extraction devient impossible. Ne touche qu'aux enregistrements faits ici.", "Saves ≈ 4.7 GB per hour, but re-extracting becomes impossible. Only affects recordings made here.", "Poupa ≈ 4,7 GB por hora, mas uma nova extração torna-se impossível. Só afeta gravações feitas aqui.")
-                       : (!m.keepRawT42 && !m.makeSquash ? tr("Le .t42 brut est conservé tant qu'il n'y a pas de version corrigée.", "The raw .t42 is kept as long as there is no corrected version.", "O .t42 bruto é mantido enquanto não houver versão corrigida.") : ""),
+                       ? tr("Gagne ≈ 4,7 Go par heure, mais une nouvelle extraction devient impossible. Ne touche qu'aux enregistrements faits ici.", "Saves ≈ 4.7 GB per hour, but re-extracting becomes impossible. Only affects recordings made here.", "Poupa ≈ 4,7 GB por hora, mas uma nova extração torna-se impossível. Só afeta gravações feitas aqui.", "Ahorra ≈ 4,7 GB por hora, pero ya no se podrá volver a extraer. Solo afecta a las grabaciones hechas aquí.", "Spart ≈ 4,7 GB pro Stunde, aber eine erneute Extraktion ist dann unmöglich. Betrifft nur hier erstellte Aufnahmen.")
+                       : (!m.keepRawT42 && !m.makeSquash ? tr("Le .t42 brut est conservé tant qu'il n'y a pas de version corrigée.", "The raw .t42 is kept as long as there is no corrected version.", "O .t42 bruto é mantido enquanto não houver versão corrigida.", "El .t42 bruto se conserva mientras no haya versión corregida.", "Die rohe .t42 bleibt erhalten, solange es keine korrigierte Fassung gibt.") : ""),
                        color: !m.keepVBI ? TT.yellow : TT.dim)
             }
             VStack(alignment: .leading, spacing: 9) {
-                TTText(tr("Télétexte", "Teletext", "Teletexto"), size: 13, color: TT.red, upper: true)
+                TTText(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext"), size: 13, color: TT.red, upper: true)
                 HStack(spacing: 8) {
-                    TTText(tr("Page de départ", "Start page", "Página inicial"), size: 13)
+                    TTText(tr("Page de départ", "Start page", "Página inicial", "Página de inicio", "Startseite"), size: 13)
                     Button("−") { m.startPage = max(0x100, m.startPage - 1) }
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.red, size: 13))
                     TTText(String(format: "%03X", m.startPage), size: 15, color: TT.yellow).monospacedDigit()
@@ -660,13 +660,13 @@ struct ContentView: View {
                     Button("= P" + String(format: "%03X", m.ttPage)) { m.startPage = m.ttPage }
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.white, size: 12))
                         .fixedSize()
-                        .help(tr("Prendre la page affichée comme page de départ", "Use the page on screen as start page", "Usar a página no ecrã como página inicial"))
+                        .help(tr("Prendre la page affichée comme page de départ", "Use the page on screen as start page", "Usar a página no ecrã como página inicial", "Usar la página mostrada como página de inicio", "Angezeigte Seite als Startseite verwenden"))
                 }
                 HStack(spacing: 8) {
-                    TTText(tr("Accents par défaut", "Default charset", "Carateres por omissão"), size: 13)
+                    TTText(tr("Accents par défaut", "Default charset", "Carateres por omissão", "Acentos por defecto", "Standard-Zeichensatz"), size: 13)
                     Menu {
                         Picker("", selection: $m.defaultCharset) {
-                            Text(tr("Automatique (indiqué par la chaîne)", "Automatic (signalled by the channel)", "Automático (indicado pelo canal)")).tag(-1)
+                            Text(tr("Automatique (indiqué par la chaîne)", "Automatic (signalled by the channel)", "Automático (indicado pelo canal)", "Automático (indicado por la cadena)", "Automatisch (vom Sender angegeben)")).tag(-1)
                             ForEach(TTCharset.allCases) { Text($0.label).tag($0.rawValue) }
                         }
                         .pickerStyle(.inline)
@@ -678,7 +678,7 @@ struct ContentView: View {
                     .fixedSize()
                 }
                 HStack(spacing: 8) {
-                    TTCheck(isOn: $m.autoSubpages, label: tr("Sous-pages auto", "Auto subpages", "Subpáginas auto"), color: TT.red)
+                    TTCheck(isOn: $m.autoSubpages, label: tr("Sous-pages auto", "Auto subpages", "Subpáginas auto", "Subpáginas auto", "Unterseiten auto"), color: TT.red)
                     Button("−") { m.subpageSeconds = max(2, m.subpageSeconds - 1) }
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.red, size: 13))
                     TTText("\(m.subpageSeconds) S", size: 14, color: m.autoSubpages ? TT.yellow : TT.dim).monospacedDigit()
@@ -687,30 +687,30 @@ struct ContentView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
-                TTText(tr("Sorties NDI", "NDI outputs", "Saídas NDI"), size: 13, color: TT.red, upper: true)
+                TTText(tr("Sorties NDI", "NDI outputs", "Saídas NDI", "Salidas NDI", "NDI-Ausgänge"), size: 13, color: TT.red, upper: true)
                 HStack(spacing: 10) {
-                    TTCheck(isOn: $m.ndiVideo, label: tr("Source vidéo et son", "Video and sound source", "Fonte de vídeo e som"), color: TT.red)
+                    TTCheck(isOn: $m.ndiVideo, label: tr("Source vidéo et son", "Video and sound source", "Fonte de vídeo e som", "Fuente de vídeo y sonido", "Bild- und Tonquelle"), color: TT.red)
                     if m.ndiVideo { ndiState(m.ndiVideoConns) }
                 }
                 HStack(spacing: 10) {
-                    TTCheck(isOn: $m.ndiTeletext, label: tr("Page télétexte affichée", "Displayed teletext page", "Página de teletexto mostrada"), color: TT.red)
+                    TTCheck(isOn: $m.ndiTeletext, label: tr("Page télétexte affichée", "Displayed teletext page", "Página de teletexto mostrada", "Página de teletexto mostrada", "Angezeigte Videotextseite"), color: TT.red)
                     if m.ndiTeletext { ndiState(m.ndiTeletextConns) }
                 }
-                TTCheck(isOn: $m.ndiTransparent, label: tr("Télétexte sur fond transparent (incrustation)", "Teletext on a transparent background (keying)", "Teletexto com fundo transparente (incrustação)"), color: TT.red)
+                TTCheck(isOn: $m.ndiTransparent, label: tr("Télétexte sur fond transparent (incrustation)", "Teletext on a transparent background (keying)", "Teletexto com fundo transparente (incrustação)", "Teletexto sobre fondo transparente (incrustación)", "Videotext auf transparentem Hintergrund (Keying)"), color: TT.red)
                     .disabled(!m.ndiTeletext).opacity(m.ndiTeletext ? 1 : 0.5)
                 TTHint(text: m.ndiMissing
-                       ? tr("Bibliothèque NDI introuvable : installe NDI Tools.", "NDI library not found: install NDI Tools.", "Biblioteca NDI não encontrada: instala o NDI Tools.")
+                       ? tr("Bibliothèque NDI introuvable : installe NDI Tools.", "NDI library not found: install NDI Tools.", "Biblioteca NDI não encontrada: instala o NDI Tools.", "Biblioteca NDI no encontrada: instala NDI Tools.", "NDI-Bibliothek nicht gefunden: Installiere NDI Tools.")
                        : tr("Sources « TXT-DIRECT Video » (720×576, 25 i/s + son) et « TXT-DIRECT Teletext » (1440×1080) dans OBS, vMix… sur le réseau local.",
                             "Sources “TXT-DIRECT Video” (720×576, 25 fps + sound) and “TXT-DIRECT Teletext” (1440×1080) in OBS, vMix… over the local network.",
-                            "Fontes « TXT-DIRECT Video » (720×576, 25 i/s + som) e « TXT-DIRECT Teletext » (1440×1080) no OBS, vMix… na rede local."))
+                            "Fontes « TXT-DIRECT Video » (720×576, 25 i/s + som) e « TXT-DIRECT Teletext » (1440×1080) no OBS, vMix… na rede local.", "Fuentes «TXT-DIRECT Video» (720×576, 25 i/s + sonido) y «TXT-DIRECT Teletext» (1440×1080) en OBS, vMix… en la red local.", "Quellen „TXT-DIRECT Video“ (720×576, 25 B/s + Ton) und „TXT-DIRECT Teletext“ (1440×1080) in OBS, vMix… im lokalen Netzwerk."))
             }
             Spacer(minLength: 0)
         }
     }
 
     func ndiState(_ n: Int) -> some View {
-        TTLabel(text: n == 0 ? ttUpper(tr("En attente", "Waiting", "À espera"))
-                             : ttUpper(tr("\(n) récepteur" + (n > 1 ? "s" : ""), "\(n) receiver" + (n > 1 ? "s" : ""), "\(n) recetor" + (n > 1 ? "es" : ""))),
+        TTLabel(text: n == 0 ? ttUpper(tr("En attente", "Waiting", "À espera", "En espera", "Warten"))
+                             : ttUpper(tr("\(n) récepteur" + (n > 1 ? "s" : ""), "\(n) receiver" + (n > 1 ? "s" : ""), "\(n) recetor" + (n > 1 ? "es" : ""), "\(n) receptor" + (n > 1 ? "es" : ""), "\(n) Empfänger")),
                 bg: n == 0 ? TT.panel : TT.green, fg: n == 0 ? TT.yellow : TT.black)
     }
 
@@ -730,7 +730,7 @@ struct ContentView: View {
                         .id(l.id)
                     }
                     if m.log.isEmpty {
-                        TTText(tr("Aucun événement.", "No events yet.", "Nenhum evento."), size: 12, color: TT.dim)
+                        TTText(tr("Aucun événement.", "No events yet.", "Nenhum evento.", "Ningún evento.", "Noch keine Ereignisse."), size: 12, color: TT.dim)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -770,16 +770,16 @@ struct VideoPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                TTLabel(text: ttUpper(tr("Vidéo", "Video", "Vídeo")), bg: TT.blue, fg: TT.white)
+                TTLabel(text: ttUpper(tr("Vidéo", "Video", "Vídeo", "Vídeo", "Video")), bg: TT.blue, fg: TT.white)
                 Button { m.audioMuted.toggle() } label: {
                     HStack(spacing: 5) {
                         Image(systemName: m.audioMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                             .font(.system(size: 11, weight: .bold))
-                        Text(m.audioMuted ? ttUpper(tr("Son coupé", "Muted", "Som cortado")) : ttUpper(tr("Son", "Sound", "Som")))
+                        Text(m.audioMuted ? ttUpper(tr("Son coupé", "Muted", "Som cortado", "Sonido silenciado", "Ton aus")) : ttUpper(tr("Son", "Sound", "Som", "Sonido", "Ton")))
                     }
                 }
                 .buttonStyle(TTButtonStyle(bg: m.audioMuted ? TT.red : TT.green, fg: m.audioMuted ? TT.white : TT.black, size: 12))
-                .help(tr("Couper / rétablir le son de l'aperçu", "Mute / unmute the preview sound", "Cortar / repor o som da pré-visualização"))
+                .help(tr("Couper / rétablir le son de l'aperçu", "Mute / unmute the preview sound", "Cortar / repor o som da pré-visualização", "Silenciar / activar el sonido de la vista previa", "Vorschauton aus- / einschalten"))
                 Spacer(minLength: 4)
             }
             .frame(height: 24)
@@ -802,19 +802,19 @@ struct VideoPanel: View {
         }
     }
     var placeholderTitle: String {
-        if !m.isCapturing { return m.host.present ? tr("Prêt", "Ready", "Pronto") : tr("Pas de source", "No source", "Sem fonte") }
-        if !m.videoPreviewOn { return tr("Aperçu coupé", "Preview off", "Pré-visualização desligada") }
-        return tr("Pas de signal", "No signal", "Sem sinal")
+        if !m.isCapturing { return m.host.present ? tr("Prêt", "Ready", "Pronto", "Listo", "Bereit") : tr("Pas de source", "No source", "Sem fonte", "Sin fuente", "Keine Quelle") }
+        if !m.videoPreviewOn { return tr("Aperçu coupé", "Preview off", "Pré-visualização desligada", "Vista previa desactivada", "Vorschau aus") }
+        return tr("Pas de signal", "No signal", "Sem sinal", "Sin señal", "Kein Signal")
     }
     var placeholderColor: Color { !m.isCapturing && m.host.present ? TT.green : TT.yellow }
     var placeholderText: String {
         if !m.isCapturing {
             return m.host.present
-                ? tr("L'image de la source s'affichera ici\npendant l'enregistrement.", "The source picture will appear here\nwhile recording.", "A imagem da fonte aparecerá aqui\ndurante a gravação.")
-                : tr("Branche un boîtier de capture.", "Plug in a capture device.", "Liga um dispositivo de captura.")
+                ? tr("L'image de la source s'affichera ici\npendant l'enregistrement.", "The source picture will appear here\nwhile recording.", "A imagem da fonte aparecerá aqui\ndurante a gravação.", "La imagen de la fuente aparecerá aquí\ndurante la grabación.", "Das Bild der Quelle erscheint hier\nwährend der Aufnahme.")
+                : tr("Branche un boîtier de capture.", "Plug in a capture device.", "Liga um dispositivo de captura.", "Conecta un dispositivo de captura.", "Schließe ein Aufnahmegerät an.")
         }
-        if !m.videoPreviewOn { return tr("Active-le dans l'onglet Capture.", "Turn it on in the Capture tab.", "Ativa-a no separador Captura.") }
-        return m.captureReady ? tr("En attente de l'image…", "Waiting for the picture…", "À espera da imagem…") : tr("Initialisation du boîtier…", "Initialising the device…", "A inicializar o dispositivo…")
+        if !m.videoPreviewOn { return tr("Active-le dans l'onglet Capture.", "Turn it on in the Capture tab.", "Ativa-a no separador Captura.", "Actívala en la pestaña Captura.", "Aktiviere sie im Tab Aufnahme.") }
+        return m.captureReady ? tr("En attente de l'image…", "Waiting for the picture…", "À espera da imagem…", "Esperando la imagen…", "Warte auf das Bild…") : tr("Initialisation du boîtier…", "Initialising the device…", "A inicializar o dispositivo…", "Inicializando el dispositivo…", "Gerät wird initialisiert…")
     }
 }
 
@@ -839,10 +839,10 @@ struct TeletextPanel: View {
 
     var placeholder: String? {
         if m.ttPages.isEmpty {
-            if m.isDecoding { return tr("En attente des premières pages…", "Waiting for the first pages…", "À espera das primeiras páginas…") }
-            return tr("Pas de signal télétexte.\n\nEnregistre une source,\nou ouvre un fichier .vbi.", "No teletext signal.\n\nRecord a source,\nor open a .vbi file.", "Sem sinal de teletexto.\n\nGrava uma fonte,\nou abre um ficheiro .vbi.")
+            if m.isDecoding { return tr("En attente des premières pages…", "Waiting for the first pages…", "À espera das primeiras páginas…", "Esperando las primeras páginas…", "Warte auf die ersten Seiten…") }
+            return tr("Pas de signal télétexte.\n\nEnregistre une source,\nou ouvre un fichier .vbi.", "No teletext signal.\n\nRecord a source,\nor open a .vbi file.", "Sem sinal de teletexto.\n\nGrava uma fonte,\nou abre um ficheiro .vbi.", "Sin señal de teletexto.\n\nGraba una fuente\no abre un archivo .vbi.", "Kein Videotextsignal.\n\nNimm eine Quelle auf\noder öffne eine .vbi-Datei.")
         }
-        if m.ttCurrent == nil { return tr("Page \(String(format: "%03X", m.ttPage)) non reçue", "Page \(String(format: "%03X", m.ttPage)) not received", "Página \(String(format: "%03X", m.ttPage)) não recebida") }
+        if m.ttCurrent == nil { return tr("Page \(String(format: "%03X", m.ttPage)) non reçue", "Page \(String(format: "%03X", m.ttPage)) not received", "Página \(String(format: "%03X", m.ttPage)) não recebida", "Página \(String(format: "%03X", m.ttPage)) no recibida", "Seite \(String(format: "%03X", m.ttPage)) nicht empfangen") }
         return nil
     }
 
@@ -852,7 +852,7 @@ struct TeletextPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             // Chaîne, date de diffusion, direct, sous-page
             HStack(spacing: 10) {
-                TTLabel(text: ttUpper(tr("Télétexte", "Teletext", "Teletexto")), bg: TT.yellow)
+                TTLabel(text: ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext")), bg: TT.yellow)
                 if let s = m.ttBroadcast.status {
                     TTText(s, size: 13, color: TT.white).lineLimit(1)
                 }
@@ -860,17 +860,17 @@ struct TeletextPanel: View {
                     TTText(TeletextPanel.dateFormat.string(from: d) + (m.ttBroadcast.hasTime ? " · \(TeletextPanel.timeFormat.string(from: d)) UTC" : ""),
                            size: 11, color: TT.cyan)
                         .lineLimit(1)
-                        .help(tr("Date et heure diffusées par la chaîne (paquet 8/30)", "Date and time broadcast by the channel (packet 8/30)", "Data e hora difundidas pelo canal (pacote 8/30)"))
+                        .help(tr("Date et heure diffusées par la chaîne (paquet 8/30)", "Date and time broadcast by the channel (packet 8/30)", "Data e hora difundidas pelo canal (pacote 8/30)", "Fecha y hora emitidas por la cadena (paquete 8/30)", "Vom Sender ausgestrahltes Datum und Uhrzeit (Paket 8/30)"))
                 } else if !m.ttSource.isEmpty && m.ttBroadcast.status == nil {
                     TTText(m.ttSource, size: 11, color: TT.dim).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 4)
                 if m.liveDecoding {
-                    TTChip(text: tr("DIRECT", "LIVE", "DIRETO"), bg: TT.red, fg: TT.white, size: 12)
+                    TTChip(text: tr("DIRECT", "LIVE", "DIRETO", "DIRECTO", "LIVE"), bg: TT.red, fg: TT.white, size: 12)
                 }
                 if let info = m.ttCurrent, info.subs.count > 1 {
                     TTText("\(min(m.ttSubIndex, info.subs.count - 1) + 1)/\(info.subs.count)", size: 14, color: TT.cyan)
-                        .help(tr("Sous-page", "Subpage", "Subpágina"))
+                        .help(tr("Sous-page", "Subpage", "Subpágina", "Subpágina", "Unterseite"))
                 }
             }
             .frame(height: 24)
@@ -884,23 +884,23 @@ struct TeletextPanel: View {
             HStack(spacing: 6) {
                 Button("◄ P−") { m.ttStepPage(-1) }
                     .buttonStyle(TTButtonStyle(bg: TT.red, fg: TT.white, size: 13))
-                    .help(tr("Page précédente (↓)", "Previous page (↓)", "Página anterior (↓)"))
+                    .help(tr("Page précédente (↓)", "Previous page (↓)", "Página anterior (↓)", "Página anterior (↓)", "Vorherige Seite (↓)"))
                 Button("P+ ►") { m.ttStepPage(1) }
                     .buttonStyle(TTButtonStyle(bg: TT.green, size: 13))
-                    .help(tr("Page suivante (↑)", "Next page (↑)", "Página seguinte (↑)"))
-                Button("◄ " + tr("SOUS-P", "SUB", "SUBP")) { m.ttStepSub(-1) }
+                    .help(tr("Page suivante (↑)", "Next page (↑)", "Página seguinte (↑)", "Página siguiente (↑)", "Nächste Seite (↑)"))
+                Button("◄ " + tr("SOUS-P", "SUB", "SUBP", "SUBP", "UNTER")) { m.ttStepSub(-1) }
                     .buttonStyle(TTButtonStyle(bg: TT.yellow, size: 13))
                     .disabled((m.ttCurrent?.subs.count ?? 0) < 2)
-                Button(tr("SOUS-P", "SUB", "SUBP") + " ►") { m.ttStepSub(1) }
+                Button(tr("SOUS-P", "SUB", "SUBP", "SUBP", "UNTER") + " ►") { m.ttStepSub(1) }
                     .buttonStyle(TTButtonStyle(bg: TT.cyan, size: 13))
                     .disabled((m.ttCurrent?.subs.count ?? 0) < 2)
                 Spacer(minLength: 6)
-                Button("?" + ttUpper(tr("Révéler", "Reveal", "Revelar"))) { m.ttReveal.toggle() }
+                Button("?" + ttUpper(tr("Révéler", "Reveal", "Revelar", "Revelar", "Aufdecken"))) { m.ttReveal.toggle() }
                     .buttonStyle(TTButtonStyle(bg: m.ttReveal ? TT.magenta : TT.panel, fg: m.ttReveal ? TT.black : TT.magenta, size: 13))
-                    .help(tr("Afficher le texte masqué (R)", "Show concealed text (R)", "Mostrar o texto oculto (R)"))
+                    .help(tr("Afficher le texte masqué (R)", "Show concealed text (R)", "Mostrar o texto oculto (R)", "Mostrar el texto oculto (R)", "Verdeckten Text anzeigen (R)"))
                 Menu {
                     Picker("", selection: $m.ttCharset) {
-                        Text(tr("Automatique (indiqué par la chaîne)", "Automatic (signalled by the channel)", "Automático (indicado pelo canal)")).tag(-1)
+                        Text(tr("Automatique (indiqué par la chaîne)", "Automatic (signalled by the channel)", "Automático (indicado pelo canal)", "Automático (indicado por la cadena)", "Automatisch (vom Sender angegeben)")).tag(-1)
                         ForEach(TTCharset.allCases) { Text($0.label).tag($0.rawValue) }
                     }
                     .pickerStyle(.inline)
@@ -911,15 +911,15 @@ struct TeletextPanel: View {
                 .menuIndicator(.hidden)
                 .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.white, size: 13))
                 .fixedSize()
-                .help(tr("Jeu de caractères national", "National character set", "Conjunto de carateres nacional"))
+                .help(tr("Jeu de caractères national", "National character set", "Conjunto de carateres nacional", "Juego de caracteres nacional", "Nationaler Zeichensatz"))
             }
             .frame(height: 28)
         }
     }
 
     var charsetLabel: String {
-        let name = m.ttCharset < 0 ? tr("AUTO", "AUTO", "AUTO") : ttUpper(TTCharset(rawValue: m.ttCharset)?.label ?? "?")
-        return tr("ACCENTS", "CHARSET", "CARATERES") + " : " + name + " ▼"
+        let name = m.ttCharset < 0 ? tr("AUTO", "AUTO", "AUTO", "AUTO", "AUTO") : ttUpper(TTCharset(rawValue: m.ttCharset)?.label ?? "?")
+        return tr("ACCENTS", "CHARSET", "CARATERES", "ACENTOS", "ZEICHEN") + " : " + name + " ▼"
     }
 }
 
@@ -930,14 +930,14 @@ struct TTFooterBar: View {
     var body: some View {
         let has = m.isCapturing || m.frames > 0
         HStack(spacing: 0) {
-            item(tr("Entrée", "Input", "Entrada"), ttUpper(m.input.label), TT.yellow)
-            item(tr("Durée", "Time", "Duração"), has ? formatDuration(m.elapsed) : "—")
-            item(tr("Images VBI", "VBI frames", "Imagens VBI"), has ? "\(m.frames)" : "—")
-            item(tr("Débit", "Rate", "Débito"), has ? String(format: "%.1f /s", m.rate) : "—",
+            item(tr("Entrée", "Input", "Entrada", "Entrada", "Eingang"), ttUpper(m.input.label), TT.yellow)
+            item(tr("Durée", "Time", "Duração", "Duración", "Zeit"), has ? formatDuration(m.elapsed) : "—")
+            item(tr("Images VBI", "VBI frames", "Imagens VBI", "Imágenes VBI", "VBI-Bilder"), has ? "\(m.frames)" : "—")
+            item(tr("Débit", "Rate", "Débito", "Caudal", "Rate"), has ? String(format: "%.1f /s", m.rate) : "—",
                  !has ? TT.white : m.rate >= 20 ? TT.green : (m.rate >= 15 ? TT.yellow : (m.elapsed > 8 ? TT.red : TT.white)))
-            item(tr("Taille", "Size", "Tamanho"), has ? formatBytes(m.frames * Int64(vbiFrameBytes)) : "—")
-            item(tr("Err. USB", "USB err.", "Erros USB"), has ? "\(m.usbErrors)" : "—", m.usbErrors > 0 ? TT.yellow : TT.white)
-            item(tr("Err. vidéo", "Video err.", "Erros vídeo"), has && m.videoPreviewOn ? "\(m.videoErrors)" : "—", m.videoErrors > 0 ? TT.yellow : TT.white)
+            item(tr("Taille", "Size", "Tamanho", "Tamaño", "Größe"), has ? formatBytes(m.frames * Int64(vbiFrameBytes)) : "—")
+            item(tr("Err. USB", "USB err.", "Erros USB", "Err. USB", "USB-Fehler"), has ? "\(m.usbErrors)" : "—", m.usbErrors > 0 ? TT.yellow : TT.white)
+            item(tr("Err. vidéo", "Video err.", "Erros vídeo", "Err. vídeo", "Videofehler"), has && m.videoPreviewOn ? "\(m.videoErrors)" : "—", m.videoErrors > 0 ? TT.yellow : TT.white)
         }
         .padding(.horizontal, 16)
         .frame(height: 36)

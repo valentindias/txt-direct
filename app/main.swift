@@ -34,13 +34,15 @@ let toolEnvironment: [String: String] = {
 // MARK: - Langue de l'interface
 
 enum Lang: String, CaseIterable, Identifiable {
-    case fr, en, pt
+    case fr, en, pt, es, de
     var id: String { rawValue }
     var label: String {
         switch self {
         case .fr: return "Français"
         case .en: return "English"
         case .pt: return "Português"
+        case .es: return "Español"
+        case .de: return "Deutsch"
         }
     }
     var locale: Locale {
@@ -48,21 +50,26 @@ enum Lang: String, CaseIterable, Identifiable {
         case .fr: return Locale(identifier: "fr_FR")
         case .en: return Locale(identifier: "en_GB")
         case .pt: return Locale(identifier: "pt_PT")
+        case .es: return Locale(identifier: "es_ES")
+        case .de: return Locale(identifier: "de_DE")
         }
     }
 }
 
 /// Langue courante (mémorisée entre deux lancements)
-var appLang: Lang = Lang(rawValue: UserDefaults.standard.string(forKey: "lang") ?? "") ?? .fr
+var appLang: Lang = Lang(rawValue: UserDefaults.standard.string(forKey: "lang") ?? "")
+    ?? Lang(rawValue: String((Locale.preferredLanguages.first ?? "fr").prefix(2))) ?? .en   // sinon langue du système
 
-/// Texte dans la langue choisie : français, anglais, portugais.
-func tr(_ fr: String, _ en: String, _ pt: String) -> String {
-    // langue forcée pour ce fil (utilisé par le journal pour rédiger chaque message dans les 3 langues)
+/// Texte dans la langue choisie : français, anglais, portugais, espagnol, allemand.
+func tr(_ fr: String, _ en: String, _ pt: String, _ es: String, _ de: String) -> String {
+    // langue forcée pour ce fil (utilisé par le journal pour rédiger chaque message dans toutes les langues)
     let lang = (Thread.current.threadDictionary["trLang"] as? String).flatMap(Lang.init(rawValue:)) ?? appLang
     switch lang {
     case .fr: return fr
     case .en: return en
     case .pt: return pt
+    case .es: return es
+    case .de: return de
     }
 }
 
@@ -123,15 +130,15 @@ struct HostDevice: Equatable {
     var speed: Int? = nil        // 0 low, 1 full, 2 high (USB 2.0), 3 super
     var hubs = 0                 // nombre de hubs entre le Mac et le boîtier
     var description: String {
-        guard present else { return tr("Non branché", "Not connected", "Não ligado") }
-        var parts = [tr("Branché", "Connected", "Ligado")]
+        guard present else { return tr("Non branché", "Not connected", "Não ligado", "No conectado", "Nicht verbunden") }
+        var parts = [tr("Branché", "Connected", "Ligado", "Conectado", "Verbunden")]
         switch speed {
         case 2?: parts.append("USB 2.0 (480 Mb/s)")
-        case 1?: parts.append(tr("USB 1.1 seulement — trop lent pour la capture", "USB 1.1 only — too slow for capture", "Apenas USB 1.1 — demasiado lento para a captura"))
-        case let s?: parts.append(tr("vitesse \(s)", "speed \(s)", "velocidade \(s)"))
+        case 1?: parts.append(tr("USB 1.1 seulement — trop lent pour la capture", "USB 1.1 only — too slow for capture", "Apenas USB 1.1 — demasiado lento para a captura", "Solo USB 1.1 — demasiado lento para la captura", "Nur USB 1.1 — zu langsam für die Aufnahme"))
+        case let s?: parts.append(tr("vitesse \(s)", "speed \(s)", "velocidade \(s)", "velocidad \(s)", "Geschwindigkeit \(s)"))
         case nil: break
         }
-        if hubs > 0 { parts.append(tr("via \(hubs) hub", "via \(hubs) hub", "via \(hubs) hub") + (hubs > 1 ? "s" : "")) }
+        if hubs > 0 { parts.append(tr("via \(hubs) hub", "via \(hubs) hub", "via \(hubs) hub", "a través de \(hubs) hub", "über \(hubs) Hub") + (hubs > 1 ? "s" : "")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -266,7 +273,7 @@ final class DecoderJob: @unchecked Sendable {
     func run(gpu: Bool) -> String? {
         FileManager.default.createFile(atPath: t42.path, contents: nil)
         guard let out = try? FileHandle(forWritingTo: t42), let src = try? FileHandle(forReadingFrom: vbi) else {
-            return tr("impossible d'ouvrir les fichiers", "cannot open the files", "impossível abrir os ficheiros")
+            return tr("impossible d'ouvrir les fichiers", "cannot open the files", "impossível abrir os ficheiros", "no se pueden abrir los archivos", "Dateien können nicht geöffnet werden")
         }
         defer { try? out.close(); try? src.close() }
         let p = Process()
@@ -284,7 +291,7 @@ final class DecoderJob: @unchecked Sendable {
             let d = h.availableData
             errLock.lock(); errData.append(d); if errData.count > 20_000 { errData = errData.suffix(8_000) }; errLock.unlock()
         }
-        do { try p.run() } catch { return tr("décodeur introuvable (\(error.localizedDescription))", "decoder not found (\(error.localizedDescription))", "descodificador não encontrado (\(error.localizedDescription))") }
+        do { try p.run() } catch { return tr("décodeur introuvable (\(error.localizedDescription))", "decoder not found (\(error.localizedDescription))", "descodificador não encontrado (\(error.localizedDescription))", "decodificador no encontrado (\(error.localizedDescription))", "Decoder nicht gefunden (\(error.localizedDescription))") }
         ChildRegistry.shared.add(p)
         lock.lock(); process = p; _sent = 0; lock.unlock()
 
@@ -326,7 +333,7 @@ final class DecoderJob: @unchecked Sendable {
         errPipe.fileHandleForReading.readabilityHandler = nil
         ChildRegistry.shared.remove(p)
         lock.lock(); process = nil; lock.unlock()
-        if cancelled { return tr("annulé", "cancelled", "cancelado") }
+        if cancelled { return tr("annulé", "cancelled", "cancelado", "cancelado", "abgebrochen") }
         if p.terminationStatus != 0 {
             errLock.lock(); let e = String(decoding: errData, as: UTF8.self); errLock.unlock()
             let last = e.split(separator: "\n").last.map(String.init) ?? "code \(p.terminationStatus)"
@@ -359,10 +366,10 @@ enum CaptureDevice: String, CaseIterable, Identifiable {
 enum CaptureInput: Int, CaseIterable, Identifiable {
     case composite = 0, svideo = 1
     var id: Int { rawValue }
-    var label: String { self == .composite ? "Composite" : tr("S-Vidéo", "S-Video", "S-Vídeo") }
+    var label: String { self == .composite ? "Composite" : tr("S-Vidéo", "S-Video", "S-Vídeo", "S-Vídeo", "S-Video") }
 }
 
-/// Ligne du journal, rédigée dans les trois langues au moment où elle est écrite :
+/// Ligne du journal, rédigée dans toutes les langues au moment où elle est écrite :
 /// changer de langue retraduit tout le journal, y compris les messages déjà affichés.
 struct LogLine: Identifiable {
     let id = UUID()
@@ -524,9 +531,9 @@ final class AppModel: ObservableObject {
             if let o = NDIVideoOutput(name: "TXT-DIRECT Video") {
                 o.source = shm
                 ndiVideoOut = o
-                say(tr("Sortie NDI vidéo active : « TXT-DIRECT Video ».", "NDI video output on: “TXT-DIRECT Video”.", "Saída NDI de vídeo ativa: « TXT-DIRECT Video »."))
+                say(tr("Sortie NDI vidéo active : « TXT-DIRECT Video ».", "NDI video output on: “TXT-DIRECT Video”.", "Saída NDI de vídeo ativa: « TXT-DIRECT Video ».", "Salida NDI de vídeo activa: «TXT-DIRECT Video».", "NDI-Videoausgang aktiv: „TXT-DIRECT Video“."))
                 if isCapturing && shm == nil {
-                    say(tr("La vidéo NDI démarrera à la prochaine capture.", "NDI video will start with the next capture.", "O vídeo NDI começará na próxima captura."))
+                    say(tr("La vidéo NDI démarrera à la prochaine capture.", "NDI video will start with the next capture.", "O vídeo NDI começará na próxima captura.", "El vídeo NDI se iniciará con la próxima captura.", "Das NDI-Video startet mit der nächsten Aufnahme."))
                 }
             } else { ndiFailed() }
         } else if !ndiVideo, let o = ndiVideoOut {
@@ -535,7 +542,7 @@ final class AppModel: ObservableObject {
         if ndiTeletext, ndiTeletextOut == nil {
             if let o = NDITeletextOutput(name: "TXT-DIRECT Teletext") {
                 ndiTeletextOut = o
-                say(tr("Sortie NDI télétexte active : « TXT-DIRECT Teletext ».", "NDI teletext output on: “TXT-DIRECT Teletext”.", "Saída NDI de teletexto ativa: « TXT-DIRECT Teletext »."))
+                say(tr("Sortie NDI télétexte active : « TXT-DIRECT Teletext ».", "NDI teletext output on: “TXT-DIRECT Teletext”.", "Saída NDI de teletexto ativa: « TXT-DIRECT Teletext ».", "Salida NDI de teletexto activa: «TXT-DIRECT Teletext».", "NDI-Videotextausgang aktiv: „TXT-DIRECT Teletext“."))
             } else { ndiFailed() }
         } else if !ndiTeletext, ndiTeletextOut != nil {
             ndiTeletextOut = nil; ndiTeletextConns = 0
@@ -553,8 +560,8 @@ final class AppModel: ObservableObject {
     private func ndiFailed() {
         ndiMissing = !NDILib.shared.ok
         say(ndiMissing
-            ? tr("Bibliothèque NDI introuvable : installe NDI Tools (ndi.video/tools).", "NDI library not found: install NDI Tools (ndi.video/tools).", "Biblioteca NDI não encontrada: instala o NDI Tools (ndi.video/tools).")
-            : tr("Impossible de créer la source NDI.", "Cannot create the NDI source.", "Impossível criar a fonte NDI."), error: true)
+            ? tr("Bibliothèque NDI introuvable : installe NDI Tools (ndi.video/tools).", "NDI library not found: install NDI Tools (ndi.video/tools).", "Biblioteca NDI não encontrada: instala o NDI Tools (ndi.video/tools).", "Biblioteca NDI no encontrada: instala NDI Tools (ndi.video/tools).", "NDI-Bibliothek nicht gefunden: Installiere NDI Tools (ndi.video/tools).")
+            : tr("Impossible de créer la source NDI.", "Cannot create the NDI source.", "Impossível criar a fonte NDI.", "No se puede crear la fuente NDI.", "NDI-Quelle kann nicht erstellt werden."), error: true)
         if ndiMissing { ndiVideo = false; ndiTeletext = false }
     }
 
@@ -588,21 +595,21 @@ final class AppModel: ObservableObject {
         if !isCapturing, !plugged.contains(device),
            let other = CaptureDevice.allCases.first(where: { plugged.contains($0) && !wasPlugged.contains($0) }) {
             device = other
-            say(tr("Boîtier \(other.label) détecté et sélectionné.", "\(other.label) detected and selected.", "\(other.label) detetado e selecionado."))
+            say(tr("Boîtier \(other.label) détecté et sélectionné.", "\(other.label) detected and selected.", "\(other.label) detetado e selecionado.", "\(other.label) detectado y seleccionado.", "\(other.label) erkannt und ausgewählt."))
             if other.untested {
-                say(tr("Ce boîtier n'a pas encore été essayé avec TXT-DIRECT : signale tout problème (image, son, télétexte).", "This device has not been tried with TXT-DIRECT yet: report any problem (picture, sound, teletext).", "Este dispositivo ainda não foi testado com o TXT-DIRECT: comunica qualquer problema (imagem, som, teletexto)."), error: true)
+                say(tr("Ce boîtier n'a pas encore été essayé avec TXT-DIRECT : signale tout problème (image, son, télétexte).", "This device has not been tried with TXT-DIRECT yet: report any problem (picture, sound, teletext).", "Este dispositivo ainda não foi testado com o TXT-DIRECT: comunica qualquer problema (imagem, som, teletexto).", "Este dispositivo aún no se ha probado con TXT-DIRECT: informa de cualquier problema (imagen, sonido, teletexto).", "Dieses Gerät wurde noch nicht mit TXT-DIRECT getestet: Melde jedes Problem (Bild, Ton, Videotext)."), error: true)
             }
         }
         let before = host.present
         host = scanHostDevice(device)
         guard before != host.present else { return }
         if host.present {
-            say(tr("Boîtier \(device.label) branché (\(host.description)).", "\(device.label) connected (\(host.description)).", "\(device.label) ligado (\(host.description))."))
-            if host.speed == 1 { say(tr("Le boîtier est connecté en USB 1.1 : utilise un port ou un câble USB 2.0.", "The device is connected at USB 1.1: use a USB 2.0 port or cable.", "O dispositivo está ligado em USB 1.1: usa uma porta ou um cabo USB 2.0."), error: true) }
+            say(tr("Boîtier \(device.label) branché (\(host.description)).", "\(device.label) connected (\(host.description)).", "\(device.label) ligado (\(host.description)).", "\(device.label) conectado (\(host.description)).", "\(device.label) verbunden (\(host.description))."))
+            if host.speed == 1 { say(tr("Le boîtier est connecté en USB 1.1 : utilise un port ou un câble USB 2.0.", "The device is connected at USB 1.1: use a USB 2.0 port or cable.", "O dispositivo está ligado em USB 1.1: usa uma porta ou um cabo USB 2.0.", "El dispositivo está conectado en USB 1.1: usa un puerto o un cable USB 2.0.", "Das Gerät ist über USB 1.1 verbunden: Verwende einen USB-2.0-Anschluss oder ein USB-2.0-Kabel."), error: true) }
             deviceBusy = false
         } else {
-            say(tr("Boîtier \(device.label) débranché.", "\(device.label) disconnected.", "\(device.label) desligado."), error: true)
-            if isCapturing { say(tr("Capture interrompue : le boîtier a été débranché.", "Capture interrupted: the device was unplugged.", "Captura interrompida: o dispositivo foi desligado."), error: true); stopCapture() }
+            say(tr("Boîtier \(device.label) débranché.", "\(device.label) disconnected.", "\(device.label) desligado.", "\(device.label) desconectado.", "\(device.label) getrennt."), error: true)
+            if isCapturing { say(tr("Capture interrompue : le boîtier a été débranché.", "Capture interrupted: the device was unplugged.", "Captura interrompida: o dispositivo foi desligado.", "Captura interrumpida: el dispositivo se ha desconectado.", "Aufnahme unterbrochen: Das Gerät wurde getrennt."), error: true); stopCapture() }
         }
     }
 
@@ -634,13 +641,13 @@ final class AppModel: ObservableObject {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.directoryURL = outFolder
-        panel.prompt = tr("Choisir", "Choose", "Escolher")
+        panel.prompt = tr("Choisir", "Choose", "Escolher", "Elegir", "Wählen")
         if panel.runModal() == .OK, let u = panel.url { outFolder = u }
     }
 
     func startCapture() {
         guard !isCapturing else { return }
-        guard host.present else { say(tr("Boîtier non branché : branche l'\(device.label) sur un port USB.", "Device not connected: plug the \(device.label) into a USB port.", "Dispositivo não ligado: liga o \(device.label) a uma porta USB."), error: true); return }
+        guard host.present else { say(tr("Boîtier non branché : branche l'\(device.label) sur un port USB.", "Device not connected: plug the \(device.label) into a USB port.", "Dispositivo não ligado: liga o \(device.label) a uma porta USB.", "Dispositivo no conectado: conecta el \(device.label) a un puerto USB.", "Gerät nicht verbunden: Schließe das \(device.label) an einen USB-Anschluss an."), error: true); return }
         var name = captureName.trimmingCharacters(in: .whitespacesAndNewlines)
         if name.isEmpty { name = AppModel.defaultName() }
         name = name.replacingOccurrences(of: "/", with: "-")
@@ -652,7 +659,7 @@ final class AppModel: ObservableObject {
         }
         FileManager.default.createFile(atPath: url.path, contents: nil)
         guard let fh = try? FileHandle(forWritingTo: url) else {
-            say(tr("Impossible de créer \(url.path)", "Cannot create \(url.path)", "Impossível criar \(url.path)"), error: true); return
+            say(tr("Impossible de créer \(url.path)", "Cannot create \(url.path)", "Impossível criar \(url.path)", "No se puede crear \(url.path)", "\(url.path) kann nicht erstellt werden"), error: true); return
         }
         let secs = limitDuration ? max(1, durationMinutes) * 60 : 0
         let p = Process()
@@ -677,7 +684,7 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self.captureEnded(status: rc) }
         }
         do { try p.run() } catch {
-            say(tr("Échec du lancement de la capture : \(error.localizedDescription)", "Capture failed to start: \(error.localizedDescription)", "Falha ao iniciar a captura: \(error.localizedDescription)"), error: true); return
+            say(tr("Échec du lancement de la capture : \(error.localizedDescription)", "Capture failed to start: \(error.localizedDescription)", "Falha ao iniciar a captura: \(error.localizedDescription)", "No se pudo iniciar la captura: \(error.localizedDescription)", "Aufnahme konnte nicht gestartet werden: \(error.localizedDescription)"), error: true); return
         }
         ChildRegistry.shared.add(p)
         captureProcess = p
@@ -688,8 +695,8 @@ final class AppModel: ObservableObject {
         captureStart = Date()
         elapsed = 0; frames = 0; rate = 0; lowRateSeconds = 0; samples = []
         lastPacketCount = 0; lastPacketDate = Date()
-        say(tr("Initialisation du boîtier (≈ 3 s)…", "Initialising the device (≈ 3 s)…", "A inicializar o dispositivo (≈ 3 s)…"))
-        say("Capture VBI → \(url.lastPathComponent) (\(input.label)" + (secs > 0 ? ", \(durationMinutes) min" : tr(", jusqu'à l'arrêt", ", until stopped", ", até parar")) + ").")
+        say(tr("Initialisation du boîtier (≈ 3 s)…", "Initialising the device (≈ 3 s)…", "A inicializar o dispositivo (≈ 3 s)…", "Inicializando el dispositivo (≈ 3 s)…", "Gerät wird initialisiert (≈ 3 s)…"))
+        say("Capture VBI → \(url.lastPathComponent) (\(input.label)" + (secs > 0 ? ", \(durationMinutes) min" : tr(", jusqu'à l'arrêt", ", until stopped", ", até parar", ", hasta la parada", ", bis zum Stopp")) + ").")
         statsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.updateStats() }
         }
@@ -732,7 +739,7 @@ final class AppModel: ObservableObject {
         if packets != lastPacketCount { lastPacketCount = packets; lastPacketDate = now }
         if autoStop && autoDecode && captureReady && elapsed > 30,
            now.timeIntervalSince(lastPacketDate) >= Double(autoStopMinutes * 60) {
-            say(tr("Arrêt automatique : aucun télétexte depuis \(autoStopMinutes) min.", "Automatic stop: no teletext for \(autoStopMinutes) min.", "Paragem automática: sem teletexto há \(autoStopMinutes) min."))
+            say(tr("Arrêt automatique : aucun télétexte depuis \(autoStopMinutes) min.", "Automatic stop: no teletext for \(autoStopMinutes) min.", "Paragem automática: sem teletexto há \(autoStopMinutes) min.", "Parada automática: sin teletexto desde hace \(autoStopMinutes) min.", "Automatischer Stopp: seit \(autoStopMinutes) Min. kein Videotext."))
             lastPacketDate = now
             stopCapture()
         }
@@ -744,13 +751,13 @@ final class AppModel: ObservableObject {
         }
         if elapsed > 8 && rate < 15 { lowRateSeconds += 1 } else { lowRateSeconds = 0 }
         if lowRateSeconds == 15 {
-            say(tr("Débit VBI faible", "Low VBI rate", "Débito VBI baixo") + " (\(String(format: "%.1f", rate)) " + tr("images/s au lieu de 25) — des lignes seront perdues.", "frames/s instead of 25) — lines will be lost.", "imagens/s em vez de 25) — perder-se-ão linhas."), error: true)
+            say(tr("Débit VBI faible", "Low VBI rate", "Débito VBI baixo", "Caudal VBI bajo", "Niedrige VBI-Rate") + " (\(String(format: "%.1f", rate)) " + tr("images/s au lieu de 25) — des lignes seront perdues.", "frames/s instead of 25) — lines will be lost.", "imagens/s em vez de 25) — perder-se-ão linhas.", "imágenes/s en lugar de 25) — se perderán líneas.", "Bilder/s statt 25) — Zeilen gehen verloren."), error: true)
         }
     }
 
     func stopCapture() {
         guard isCapturing else { return }
-        say(tr("Arrêt de la capture…", "Stopping capture…", "A parar a captura…"))
+        say(tr("Arrêt de la capture…", "Stopping capture…", "A parar a captura…", "Deteniendo la captura…", "Aufnahme wird gestoppt…"))
         captureProcess?.interrupt()     // SIGINT : le module libère proprement le boîtier
     }
 
@@ -762,7 +769,7 @@ final class AppModel: ObservableObject {
         case "READY":
             captureReady = true
             host = scanHostDevice(device)
-            say(tr("Flux VBI démarré.", "VBI stream started.", "Fluxo VBI iniciado."))
+            say(tr("Flux VBI démarré.", "VBI stream started.", "Fluxo VBI iniciado.", "Flujo VBI iniciado.", "VBI-Datenstrom gestartet."))
             startLive()
         case "STAT":
             if parts.count >= 5 { usbErrors = (Int64(parts[3]) ?? 0) + (Int64(parts[4]) ?? 0) }
@@ -773,23 +780,23 @@ final class AppModel: ObservableObject {
             switch what {
             case "busy":
                 deviceBusy = true
-                say(tr("macOS considère le boîtier encore occupé par un programme arrêté brutalement : débranche puis rebranche la clé.", "macOS still considers the device held by a program that was killed: unplug and replug the stick.", "O macOS ainda considera o dispositivo ocupado por um programa terminado à força: desliga e volta a ligar a pen."), error: true)
+                say(tr("macOS considère le boîtier encore occupé par un programme arrêté brutalement : débranche puis rebranche la clé.", "macOS still considers the device held by a program that was killed: unplug and replug the stick.", "O macOS ainda considera o dispositivo ocupado por um programa terminado à força: desliga e volta a ligar a pen.", "macOS considera que el dispositivo sigue ocupado por un programa cerrado bruscamente: desconecta y vuelve a conectar la llave.", "macOS hält das Gerät noch für belegt durch ein abrupt beendetes Programm: Stick abziehen und wieder einstecken."), error: true)
             case "nodevice":
-                say(tr("Boîtier introuvable : vérifie qu'il est bien branché.", "Device not found: check that it is plugged in.", "Dispositivo não encontrado: verifica se está ligado."), error: true)
+                say(tr("Boîtier introuvable : vérifie qu'il est bien branché.", "Device not found: check that it is plugged in.", "Dispositivo não encontrado: verifica se está ligado.", "Dispositivo no encontrado: comprueba que está bien conectado.", "Gerät nicht gefunden: Prüfe, ob es richtig angeschlossen ist."), error: true)
             case "unplugged":
-                say(tr("Le boîtier a été débranché pendant la capture.", "The device was unplugged during capture.", "O dispositivo foi desligado durante a captura."), error: true)
+                say(tr("Le boîtier a été débranché pendant la capture.", "The device was unplugged during capture.", "O dispositivo foi desligado durante a captura.", "El dispositivo se ha desconectado durante la captura.", "Das Gerät wurde während der Aufnahme getrennt."), error: true)
             case "init", "start":
-                say(tr("Le boîtier a refusé l'initialisation : débranche-le, rebranche-le et réessaie.", "The device refused initialisation: unplug it, plug it back in and try again.", "O dispositivo recusou a inicialização: desliga-o, volta a ligá-lo e tenta de novo."), error: true)
+                say(tr("Le boîtier a refusé l'initialisation : débranche-le, rebranche-le et réessaie.", "The device refused initialisation: unplug it, plug it back in and try again.", "O dispositivo recusou a inicialização: desliga-o, volta a ligá-lo e tenta de novo.", "El dispositivo ha rechazado la inicialización: desconéctalo, vuelve a conectarlo e inténtalo de nuevo.", "Das Gerät hat die Initialisierung verweigert: Abziehen, wieder einstecken und erneut versuchen."), error: true)
             default:
-                say(tr("Erreur du module de capture : ", "Capture module error: ", "Erro do módulo de captura: ") + what, error: true)
+                say(tr("Erreur du module de capture : ", "Capture module error: ", "Erro do módulo de captura: ", "Error del módulo de captura: ", "Fehler des Aufnahmemoduls: ") + what, error: true)
             }
         case "WARN":
             say(parts.dropFirst().joined(separator: " "), error: true)
         case "SECAM":
             if parts.count > 1 && parts[1] == "on" {
-                say(tr("Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.", "SECAM source detected: subcarrier filter enabled on teletext.", "Fonte SECAM detetada: filtro da subportadora ativado no teletexto."))
+                say(tr("Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.", "SECAM source detected: subcarrier filter enabled on teletext.", "Fonte SECAM detetada: filtro da subportadora ativado no teletexto.", "Fuente SECAM detectada: filtro de subportadora activado en el teletexto.", "SECAM-Quelle erkannt: Hilfsträgerfilter für den Videotext aktiviert."))
             } else {
-                say(tr("Plus de sous-porteuse SECAM : filtre du télétexte désactivé.", "SECAM subcarrier gone: teletext filter disabled.", "Subportadora SECAM ausente: filtro do teletexto desativado."))
+                say(tr("Plus de sous-porteuse SECAM : filtre du télétexte désactivé.", "SECAM subcarrier gone: teletext filter disabled.", "Subportadora SECAM ausente: filtro do teletexto desativado.", "Ya no hay subportadora SECAM: filtro del teletexto desactivado.", "Kein SECAM-Hilfsträger mehr: Videotextfilter deaktiviert."))
             }
         default: break
         }
@@ -829,11 +836,11 @@ final class AppModel: ObservableObject {
         guard let url = captureURL else { return }
         let n = fileSize(url) / Int64(vbiFrameBytes)
         let avg = elapsed > 0 ? Double(n) / elapsed : 0
-        say(tr("Capture terminée : \(n) images VBI en \(formatDuration(elapsed))", "Capture finished: \(n) VBI frames in \(formatDuration(elapsed))", "Captura terminada: \(n) imagens VBI em \(formatDuration(elapsed))") + " (" + tr("moyenne", "average", "média") + " \(String(format: "%.1f", avg)) " + tr("images/s", "frames/s", "imagens/s") + "), \(formatBytes(fileSize(url))).")
+        say(tr("Capture terminée : \(n) images VBI en \(formatDuration(elapsed))", "Capture finished: \(n) VBI frames in \(formatDuration(elapsed))", "Captura terminada: \(n) imagens VBI em \(formatDuration(elapsed))", "Captura terminada: \(n) imágenes VBI en \(formatDuration(elapsed))", "Aufnahme beendet: \(n) VBI-Bilder in \(formatDuration(elapsed))") + " (" + tr("moyenne", "average", "média", "media", "Durchschnitt") + " \(String(format: "%.1f", avg)) " + tr("images/s", "frames/s", "imagens/s", "imágenes/s", "Bilder/s") + "), \(formatBytes(fileSize(url))).")
         captureName = AppModel.defaultName()
         if n == 0 {
             if status == 0 {
-                say(tr("Aucune donnée VBI reçue — vérifie que le magnétoscope est relié à l'entrée choisie.", "No VBI data received — check that the VCR is connected to the selected input.", "Nenhum dado VBI recebido — verifica se o videogravador está ligado à entrada escolhida."), error: true)
+                say(tr("Aucune donnée VBI reçue — vérifie que le magnétoscope est relié à l'entrée choisie.", "No VBI data received — check that the VCR is connected to the selected input.", "Nenhum dado VBI recebido — verifica se o videogravador está ligado à entrada escolhida.", "No se han recibido datos VBI — comprueba que el reproductor VHS está conectado a la entrada elegida.", "Keine VBI-Daten empfangen — prüfe, ob der Videorekorder am gewählten Eingang angeschlossen ist."), error: true)
             }
             if liveDecoding { job?.cancel() }
             try? FileManager.default.removeItem(at: url)
@@ -844,7 +851,7 @@ final class AppModel: ObservableObject {
         selectedVBI = url
         if liveDecoding, let job {
             job.capturing = false
-            decodePhase = tr("Décodage des dernières images capturées…", "Decoding the last captured frames…", "A descodificar as últimas imagens capturadas…")
+            decodePhase = tr("Décodage des dernières images capturées…", "Decoding the last captured frames…", "A descodificar as últimas imagens capturadas…", "Decodificando las últimas imágenes capturadas…", "Die letzten aufgenommenen Bilder werden dekodiert…")
             decodeSamples = []
         }
     }
@@ -865,7 +872,7 @@ final class AppModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "vbi") ?? .data]
         panel.directoryURL = outFolder
-        panel.prompt = tr("Choisir", "Choose", "Escolher")
+        panel.prompt = tr("Choisir", "Choose", "Escolher", "Elegir", "Wählen")
         if panel.runModal() == .OK, let u = panel.url {
             selectedVBI = u
             loadResults(for: u)
@@ -905,7 +912,7 @@ final class AppModel: ObservableObject {
 
     func cancelDecode() {
         job?.cancel()
-        say(tr("Extraction annulée.", "Extraction cancelled.", "Extração cancelada."), error: true)
+        say(tr("Extraction annulée.", "Extraction cancelled.", "Extração cancelada.", "Extracción cancelada.", "Extraktion abgebrochen."), error: true)
     }
 
     func decode() {
@@ -918,11 +925,11 @@ final class AppModel: ObservableObject {
     func startDecoder(for vbi: URL, live: Bool) {
         guard !isDecoding else { return }
         guard FileManager.default.isExecutableFile(atPath: ttBin.path) else {
-            say(tr("Décodeur vhs-teletext introuvable (\(ttBin.path)).", "vhs-teletext decoder not found (\(ttBin.path)).", "Descodificador vhs-teletext não encontrado (\(ttBin.path))."), error: true); return
+            say(tr("Décodeur vhs-teletext introuvable (\(ttBin.path)).", "vhs-teletext decoder not found (\(ttBin.path)).", "Descodificador vhs-teletext não encontrado (\(ttBin.path)).", "Decodificador vhs-teletext no encontrado (\(ttBin.path)).", "vhs-teletext-Decoder nicht gefunden (\(ttBin.path))."), error: true); return
         }
         let p = paths(for: vbi)
         let store = TeletextStore(minSeen: 2)
-        setStore(store, source: live ? tr("En direct · \(vbi.lastPathComponent)", "Live · \(vbi.lastPathComponent)", "Em direto · \(vbi.lastPathComponent)") : vbi.lastPathComponent)
+        setStore(store, source: live ? tr("En direct · \(vbi.lastPathComponent)", "Live · \(vbi.lastPathComponent)", "Em direto · \(vbi.lastPathComponent)", "En directo · \(vbi.lastPathComponent)", "Live · \(vbi.lastPathComponent)") : vbi.lastPathComponent)
         let job = DecoderJob(vbi: vbi, t42: p.t42, store: store, capturing: live)
         self.job = job
         isDecoding = true
@@ -930,9 +937,9 @@ final class AppModel: ObservableObject {
         decodeProgress = 0; decodeETA = ""; decodedSeconds = 0; decodeLag = 0
         decodeSamples = []
         packets = 0; htmlDir = nil
-        decodePhase = live ? tr("Décodage en direct pendant la capture…", "Live decoding during capture…", "Descodificação em direto durante a captura…") : tr("Décodage des lignes VBI…", "Decoding VBI lines…", "A descodificar as linhas VBI…")
-        say(live ? tr("Décodage du télétexte en direct (puce graphique du Mac).", "Live teletext decoding (Mac GPU).", "Descodificação do teletexto em direto (GPU do Mac).")
-                 : tr("Extraction du télétexte de \(vbi.lastPathComponent).", "Extracting teletext from \(vbi.lastPathComponent).", "A extrair o teletexto de \(vbi.lastPathComponent)."))
+        decodePhase = live ? tr("Décodage en direct pendant la capture…", "Live decoding during capture…", "Descodificação em direto durante a captura…", "Decodificación en directo durante la captura…", "Live-Dekodierung während der Aufnahme…") : tr("Décodage des lignes VBI…", "Decoding VBI lines…", "A descodificar as linhas VBI…", "Decodificando las líneas VBI…", "VBI-Zeilen werden dekodiert…")
+        say(live ? tr("Décodage du télétexte en direct (puce graphique du Mac).", "Live teletext decoding (Mac GPU).", "Descodificação do teletexto em direto (GPU do Mac).", "Decodificación del teletexto en directo (GPU del Mac).", "Live-Dekodierung des Videotexts (GPU des Mac).")
+                 : tr("Extraction du télétexte de \(vbi.lastPathComponent).", "Extracting teletext from \(vbi.lastPathComponent).", "A extrair o teletexto de \(vbi.lastPathComponent).", "Extrayendo el teletexto de \(vbi.lastPathComponent).", "Videotext wird aus \(vbi.lastPathComponent) extrahiert."))
         decodeTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.updateDecodeStats() }
         }
@@ -943,7 +950,7 @@ final class AppModel: ObservableObject {
             if err != nil, !job.cancelled, fileSize(p.t42) == 0 {
                 let first = err ?? ""
                 await MainActor.run {
-                    self.say(tr("Puce graphique indisponible (\(first)) — décodage sur le processeur, plus lent.", "GPU unavailable (\(first)) — decoding on the CPU, slower.", "GPU indisponível (\(first)) — descodificação no processador, mais lenta."), error: true)
+                    self.say(tr("Puce graphique indisponible (\(first)) — décodage sur le processeur, plus lent.", "GPU unavailable (\(first)) — decoding on the CPU, slower.", "GPU indisponível (\(first)) — descodificação no processador, mais lenta.", "GPU no disponible (\(first)) — decodificación en el procesador, más lenta.", "GPU nicht verfügbar (\(first)) — Dekodierung auf dem Prozessor, langsamer."), error: true)
                 }
                 err = job.run(gpu: false)
             }
@@ -952,14 +959,14 @@ final class AppModel: ObservableObject {
                 return
             }
             if let err {
-                await MainActor.run { self.decodeFinished(tr("Échec du décodage : \(err)", "Decoding failed: \(err)", "Falha na descodificação: \(err)"), error: true) }
+                await MainActor.run { self.decodeFinished(tr("Échec du décodage : \(err)", "Decoding failed: \(err)", "Falha na descodificação: \(err)", "Error de decodificación: \(err)", "Dekodierung fehlgeschlagen: \(err)"), error: true) }
                 return
             }
             let n = fileSize(p.t42) / 42
             let took = Date().timeIntervalSince(started)
             await MainActor.run {
-                self.say(tr("\(n) paquets télétexte décodés (\(formatDuration(took))).", "\(n) teletext packets decoded (\(formatDuration(took))).", "\(n) pacotes de teletexto descodificados (\(formatDuration(took)))."))
-                self.decodePhase = tr("Archivage : correction par recoupement et pages HTML…", "Archiving: error correction and HTML pages…", "Arquivo: correção por cruzamento e páginas HTML…")
+                self.say(tr("\(n) paquets télétexte décodés (\(formatDuration(took))).", "\(n) teletext packets decoded (\(formatDuration(took))).", "\(n) pacotes de teletexto descodificados (\(formatDuration(took))).", "\(n) paquetes de teletexto decodificados (\(formatDuration(took))).", "\(n) Videotextpakete dekodiert (\(formatDuration(took)))."))
+                self.decodePhase = tr("Archivage : correction par recoupement et pages HTML…", "Archiving: error correction and HTML pages…", "Arquivo: correção por cruzamento e páginas HTML…", "Archivado: corrección por cotejo y páginas HTML…", "Archivierung: Fehlerkorrektur durch Abgleich und HTML-Seiten…")
                 self.decodeProgress = 0.97
                 self.decodeETA = ""
             }
@@ -983,10 +990,10 @@ final class AppModel: ObservableObject {
             // .vbi supprimé après extraction réussie, seulement pour une capture faite dans l'app
             if !keepV && live && n > 0 {
                 try? FileManager.default.removeItem(at: vbi)
-                await MainActor.run { self.say(tr("Fichier .vbi supprimé après extraction (réglage).", ".vbi file deleted after extraction (setting).", "Ficheiro .vbi apagado após a extração (definição).")) }
+                await MainActor.run { self.say(tr("Fichier .vbi supprimé après extraction (réglage).", ".vbi file deleted after extraction (setting).", "Ficheiro .vbi apagado após a extração (definição).", "Archivo .vbi eliminado tras la extracción (ajuste).", ".vbi-Datei nach der Extraktion gelöscht (Einstellung).")) }
             }
             await MainActor.run {
-                self.decodeFinished(tr("Télétexte extrait : \(self.ttPages.count) pages.", "Teletext extracted: \(self.ttPages.count) pages.", "Teletexto extraído: \(self.ttPages.count) páginas."))
+                self.decodeFinished(tr("Télétexte extrait : \(self.ttPages.count) pages.", "Teletext extracted: \(self.ttPages.count) pages.", "Teletexto extraído: \(self.ttPages.count) páginas.", "Teletexto extraído: \(self.ttPages.count) páginas.", "Videotext extrahiert: \(self.ttPages.count) Seiten."))
             }
         }
     }
@@ -1025,7 +1032,7 @@ final class AppModel: ObservableObject {
             decodeETA = ""
         } else {
             decodeProgress = total > 0 ? min(0.97, Double(sent) / Double(total) * 0.97) : 0
-            decodeETA = speed > 0 && remaining > 0 ? tr("reste ≈ \(formatDuration(remaining / speed))", "≈ \(formatDuration(remaining / speed)) left", "faltam ≈ \(formatDuration(remaining / speed))") : ""
+            decodeETA = speed > 0 && remaining > 0 ? tr("reste ≈ \(formatDuration(remaining / speed))", "≈ \(formatDuration(remaining / speed)) left", "faltam ≈ \(formatDuration(remaining / speed))", "quedan ≈ \(formatDuration(remaining / speed))", "noch ≈ \(formatDuration(remaining / speed))") : ""
         }
     }
 
@@ -1162,7 +1169,7 @@ struct CaptureTeletexteApp: App {
         .defaultSize(width: 1200, height: 900)
         .commands {
             CommandGroup(after: .appSettings) {
-                Picker(tr("Langue", "Language", "Idioma"), selection: $m.lang) {
+                Picker(tr("Langue", "Language", "Idioma", "Idioma", "Sprache"), selection: $m.lang) {
                     ForEach(Lang.allCases) { Text($0.label).tag($0) }
                 }
             }
