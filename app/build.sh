@@ -4,7 +4,7 @@ set -e
 cd "${0:A:h}"
 APP="build/TXT-DIRECT.app"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
-swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macos14 -o "$APP/Contents/MacOS/TXTDirect" main.swift teletext.swift ui.swift live.swift ndi.swift
+swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macos14 -o "$APP/Contents/MacOS/TXTDirect" main.swift teletext.swift htmlexport.swift ui.swift live.swift ndi.swift
 cp ../teletext-web/bedstead.otf "$APP/Contents/Resources/"
 # Rendu HTML « téléviseur » et décodeur vhs-teletext embarqués : l'app ne dépend plus de ~/vm/vgb100.
 # Le décodeur tourne avec un Python 3.13 autonome embarqué (python-build-standalone, ../python-standalone/python) :

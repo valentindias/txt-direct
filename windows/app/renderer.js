@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { spawn } = require('child_process');
-const { TeletextStore, layoutPage, drawTeletext, ttChar, CHARSET_NAMES } = require('./teletext.js');
+const { TeletextStore, layoutPage, drawTeletext, ttChar, CHARSET_NAMES, exportHTML } = require('./teletext.js');
 
 const isWin = process.platform === 'win32';
 const isLinux = process.platform === 'linux';
@@ -278,13 +278,14 @@ function finishExtraction(job, ok) {
   if (!ok) { renderAll(); return; }
   const sq = job.base + '-squash.t42', htmlDir = job.base + '-html';
   const steps = [];
-  if (S.makeSquash || S.makeHTML) steps.push(() => runStep(['squash', job.t42Path], sq, tr('Version corrigée…', 'Corrected version…', 'Versão corrigida…')));
-  if (S.makeHTML) steps.push(() => { fs.rmSync(htmlDir, { recursive: true, force: true }); fs.mkdirSync(htmlDir, { recursive: true });
-    return runStep(['html', htmlDir, sq], null, tr('Pages HTML…', 'HTML pages…', 'Páginas HTML…')).then(() => { installWeb(htmlDir); S.html = htmlDir; }); });
+  if (S.makeSquash) steps.push(() => runStep(['squash', job.t42Path], sq, tr('Version corrigée…', 'Corrected version…', 'Versão corrigida…')));
+  // pages HTML écrites depuis l'assemblage de l'aperçu (rangées cumulées, accents de la chaîne)
+  if (S.makeHTML) steps.push(() => { $('progText').textContent = tr('Pages HTML…', 'HTML pages…', 'Páginas HTML…');
+    fs.rmSync(htmlDir, { recursive: true, force: true }); fs.mkdirSync(htmlDir, { recursive: true });
+    exportHTML(S.store, htmlDir, S.charset, fs, path); installWeb(htmlDir); S.html = htmlDir; });
   let chain = Promise.resolve();
   for (const s of steps) chain = chain.then(s);
   chain.then(() => {
-    if (!S.makeSquash && fs.existsSync(sq) && S.makeHTML) fs.rmSync(sq, { force: true });
     if (!S.keepRaw && fs.existsSync(sq)) fs.rmSync(job.t42Path, { force: true });
     say(`Télétexte extrait : ${S.store.pageList().length} pages.`, `Teletext extracted: ${S.store.pageList().length} pages.`, `Teletexto extraído: ${S.store.pageList().length} páginas.`);
     $('progText').textContent = '';

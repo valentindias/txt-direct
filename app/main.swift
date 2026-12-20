@@ -960,11 +960,16 @@ final class AppModel: ObservableObject {
             // archives : version corrigée par vhs-teletext (.t42) et pages HTML au rendu téléviseur
             let bin = q(ttBin.path)
             let (wantSquash, wantHTML, keepRaw, keepV) = await MainActor.run { (self.makeSquash, self.makeHTML, self.keepRawT42, self.keepVBI) }
-            if wantSquash || wantHTML {
+            if wantSquash {
                 sh("\(bin) squash - < \(q(p.t42.path)) > \(q(p.squash.path)) 2>/dev/null", timeout: 7200)
             }
             if wantHTML {
-                sh("rm -rf \(q(p.html.path)) && mkdir -p \(q(p.html.path)) && \(bin) html \(q(p.html.path)) \(q(p.squash.path)) >/dev/null 2>&1; \(q(webDir.appendingPathComponent("install.sh").path)) \(q(p.html.path)) >/dev/null 2>&1", timeout: 3600)
+                // pages HTML écrites depuis l'assemblage de l'aperçu (rangées cumulées, accents de la chaîne)
+                let charset = await MainActor.run { self.ttCharset }
+                try? FileManager.default.removeItem(at: p.html)
+                try? FileManager.default.createDirectory(at: p.html, withIntermediateDirectories: true)
+                exportTeletextHTML(store: store, to: p.html, charset: charset)
+                sh("\(q(webDir.appendingPathComponent("install.sh").path)) \(q(p.html.path)) >/dev/null 2>&1", timeout: 600)
             }
             if !wantSquash { try? FileManager.default.removeItem(at: p.squash) }
             // le .t42 brut n'est supprimé que s'il reste une version corrigée pour rouvrir le fichier

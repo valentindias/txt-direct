@@ -231,6 +231,67 @@ function layoutPage(d, prefix) {
   return grid;
 }
 
+/**
+ * Pages HTML à partir de l'assemblage de l'aperçu (rangées cumulées sur toutes les diffusions, jeu de
+ * caractères de la chaîne ou choisi) — même format que « teletext html » pour le rendu teletext-web.
+ * Renvoie le nombre de pages écrites. `charset` : -1 = celui annoncé par la chaîne.
+ */
+function exportHTML(store, dir, charset, fs, path) {
+  const hex = (n, w) => n.toString(16).toUpperCase().padStart(w, '0');
+  const list = store.pageList();
+  const existing = new Set(list.map((p) => hex(p.page, 3)));
+  const esc = (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c);
+  const links = (t) => t.replace(/(\d{3})(?!\d)|[&<>]|[^&<>\d]+|\d/g, (m, n, off) =>
+    n && !/\d/.test(t[off - 1] || '') && existing.has(n) ? `<a href="${n}.html">${n}</a>` : [...m].map(esc).join(''));
+  const ch = (c, national) => {
+    if (c.hidden) return ' ';
+    if (c.mosaic) return String.fromCharCode((c.separated ? 0xEDE0 : 0xEE00) + (c.ch & 0x7F));
+    const b = c.ch & 0x7F;
+    return b < 0x20 ? ' ' : ttChar(b, national);
+  };
+  const rowHTML = (row, national) => {
+    let out = '<span class="row">';
+    for (let i = 0; i < row.length;) {
+      const a = row[i];
+      let j = i, text = '';
+      while (j < row.length && row[j].fg === a.fg && row[j].bg === a.bg && row[j].flash === a.flash &&
+             row[j].conceal === a.conceal && row[j].dh === a.dh) text += ch(row[j++], national);
+      const cls = `f${a.fg} b${a.bg}` + (a.dh ? ' dh' : '') + (a.flash ? ' fl' : '') + (a.conceal ? ' cn' : '');
+      out += `<span class="${cls}">${links(text)}</span>`;
+      i = j;
+    }
+    return out + '</span>';
+  };
+  let written = 0;
+  for (const info of list) {
+    const label = hex(info.page, 3);
+    const subs = [];
+    for (const sub of info.subs) {
+      const d = store.render(info.page, sub);
+      if (!d) continue;
+      const national = charset >= 0 ? charset : d.national;
+      const grid = layoutPage(d, `   P${label}`);
+      subs.push(`<div class="subpage" id="${hex(sub, 4)}">${grid.map((r) => rowHTML(r, national)).join('')}</div>`);
+    }
+    if (!subs.length) continue;
+    fs.writeFileSync(path.join(dir, `${label}.html`), `<html>
+    <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+        <title>Page ${label}</title>
+        <link rel="stylesheet" type="text/css" href="teletext.css" title="Default Style"/>
+        <link rel="alternative stylesheet" type="text/css" href="teletext-noscanlines.css" title="No Scanlines"/>
+        <script type="text/javascript" src="cssswitch.js"></script>
+    </head>
+    <body onload="set_style_from_cookie()">
+    ${subs.join('\n    ')}
+    </body>
+</html>
+`);
+    written++;
+  }
+  return written;
+}
+
 let metrics = null;
 function fontMetrics(ctx) {
   if (metrics) return metrics;
@@ -287,4 +348,4 @@ function drawTeletext(ctx, w, h, grid, national, reveal, flashOn, transparent = 
   }
 }
 
-module.exports = { TeletextStore, layoutPage, drawTeletext, ttChar, CHARSET_NAMES, ham, PARITY };
+module.exports = { TeletextStore, layoutPage, drawTeletext, ttChar, CHARSET_NAMES, ham, PARITY, exportHTML };

@@ -68,6 +68,9 @@ body.no-js .subpage:first-of-type { display: block; }
   overflow: visible;
 }
 .row > span { display: inline; }
+/* Numéros de page cliquables : couleur du texte, comme à l'écran (soulignés seulement au survol) */
+.row a { color: inherit; text-decoration: none; }
+.row a:hover { text-decoration: underline; }
 
 /* Couleurs de premier plan */
 .f0 { color: var(--tt-black); }
