@@ -204,6 +204,10 @@ function helperSaid(line) {
     }
     case 'WARN': say(line.slice(5), null, null, true); break;
     case 'INFO': say(line.slice(5)); break;
+    case 'SECAM':
+      if (p[1] === 'on') say('Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.', 'SECAM source detected: subcarrier filter enabled on teletext.', 'Fonte SECAM detetada: filtro da subportadora ativado no teletexto.');
+      else say('Plus de sous-porteuse SECAM : filtre du télétexte désactivé.', 'SECAM subcarrier gone: teletext filter disabled.', 'Subportadora SECAM ausente: filtro do teletexto desativado.');
+      break;
     case 'END': break;
     default: if (line.trim()) say(line);
   }

@@ -16,6 +16,7 @@
 #include <string.h>
 #include <signal.h>
 #include <unistd.h>
+#include "secam.h"
 #include <time.h>
 #include <errno.h>
 #include <stdint.h>
@@ -221,6 +222,11 @@ static void reset_frame(void) {
 }
 
 static void emit_frame(void) {
+    // source SECAM : enlève la sous-porteuse couleur qui brouille le télétexte (voir secam.h)
+    if (secam_process(frame, LINES_PER_FIELD * 2, LINE_W)) {
+        fprintf(stderr, "SECAM %s\n", sc_on ? "on" : "off");
+        fflush(stderr);
+    }
     if (fwrite(frame, 1, FRAME_BYTES, stdout) != FRAME_BYTES) { write_failed = 1; stop_req = 1; }
     fflush(stdout);
     nframes++;

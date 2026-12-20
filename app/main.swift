@@ -785,6 +785,12 @@ final class AppModel: ObservableObject {
             }
         case "WARN":
             say(parts.dropFirst().joined(separator: " "), error: true)
+        case "SECAM":
+            if parts.count > 1 && parts[1] == "on" {
+                say(tr("Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.", "SECAM source detected: subcarrier filter enabled on teletext.", "Fonte SECAM detetada: filtro da subportadora ativado no teletexto."))
+            } else {
+                say(tr("Plus de sous-porteuse SECAM : filtre du télétexte désactivé.", "SECAM subcarrier gone: teletext filter disabled.", "Subportadora SECAM ausente: filtro do teletexto desativado."))
+            }
         default: break
         }
     }
