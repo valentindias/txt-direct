@@ -375,7 +375,7 @@ async function send() {
     id,
     chaine: $('fChaine').value.trim(), date: $('fDate').value || '', heure: $('fTime').value || '',
     service: $('fService').value.trim(), archive_id: S.archive || '', etat: S.etat || '', notes: $('fNotes').value.trim(),
-    source: S.files.join(' + '), nb_pages: p.nPages, nb_subpages: p.nSubs, apercu: MDT_TT.apercuOf(p.pages),
+    source: S.files.join(' + '), via: 'TXT-DIRECT', nb_pages: p.nPages, nb_subpages: p.nSubs, apercu: MDT_TT.apercuOf(p.pages),
     uid: S.user.uid, created_at: Date.now(),
   };
   try {
