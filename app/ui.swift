@@ -986,6 +986,7 @@ struct TTHeaderBar: View {
                 TTText(String(format: "%03X", m.ttPage), size: 18)
                 if m.isCapturing {
                     TTText("  ● REC", size: 18, color: TT.red)
+                    TTText("  " + m.sourceStd, size: 18, color: m.sourceStd == "SECAM" ? TT.magenta : TT.green)
                 }
                 Spacer()
                 TTText(ttHeaderDate(tl.date) + " ", size: 18)

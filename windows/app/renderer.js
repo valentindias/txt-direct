@@ -148,7 +148,7 @@ function startCapture() {
   const out = fs.createWriteStream(vbiPath);
   const shmPath = S.preview ? path.join(P.temp, `txt-direct-apercu-${process.pid}.shm`) : '';
   const proc = spawn(capBin(), [seqDir(), String(S.input), '0', shmPath, S.device], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, VGB_STD: S.std } });
-  Object.assign(S, { capturing: true, ready: false, stopping: false, proc, captureFile: vbiPath, captureStart: Date.now(), frames: 0, usbErr: 0, vidErr: 0, bytes: 0, rate: 0, samples: [], shmPath });
+  Object.assign(S, { capturing: true, ready: false, stopping: false, proc, captureFile: vbiPath, captureStart: Date.now(), sourceStd: S.std === 'secam' ? 'SECAM' : 'PAL', frames: 0, usbErr: 0, vidErr: 0, bytes: 0, rate: 0, samples: [], shmPath });
   S.lastFrame = null;
   resetTeletext(new TeletextStore());
   S.file = vbiPath; S.html = null;
@@ -211,6 +211,7 @@ function helperSaid(line) {
       else say('Norme PAL choisie : filtre SECAM du télétexte désactivé.', 'PAL standard selected: SECAM teletext filter disabled.', 'Norma PAL escolhida: filtro SECAM do teletexto desativado.', 'Norma PAL elegida: filtro SECAM del teletexto desactivado.', 'PAL-Norm gewählt: SECAM-Videotextfilter deaktiviert.');
       break;
     case 'SECAM':
+      if (S.std === 'auto') { S.sourceStd = p[1] === 'on' ? 'SECAM' : 'PAL'; renderAll(); }
       if (p[1] === 'on') say('Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.', 'SECAM source detected: subcarrier filter enabled on teletext.', 'Fonte SECAM detetada: filtro da subportadora ativado no teletexto.', 'Fuente SECAM detectada: filtro de subportadora activado en el teletexto.', 'SECAM-Quelle erkannt: Hilfsträgerfilter für den Videotext aktiviert.');
       else say('Plus de sous-porteuse SECAM : filtre du télétexte désactivé.', 'SECAM subcarrier gone: teletext filter disabled.', 'Subportadora SECAM ausente: filtro do teletexto desativado.', 'Ya no hay subportadora SECAM: filtro del teletexto desactivado.', 'Kein SECAM-Hilfsträger mehr: Videotextfilter deaktiviert.');
       break;
@@ -606,6 +607,8 @@ function renderRec() {
     : st.status !== 'ok' ? `<span class="c-red">${tr('Boîtier non utilisable : voir l\'onglet Source.', 'Device not usable: see the Source tab.', 'Dispositivo não utilizável: ver o separador Fonte.', 'Dispositivo no utilizable: ver la pestaña Fuente.', 'Gerät nicht nutzbar: siehe Tab Quelle.')}</span>`
     : S.decoding ? `<span class="c-dim">${tr('Extraction en cours…', 'Extraction in progress…', 'Extração em curso…', 'Extracción en curso…', 'Extraktion läuft…')}</span>` : '';
   $('hRec').textContent = S.capturing ? '  ● REC' : '';
+  $('hStd').textContent = S.capturing ? '  ' + S.sourceStd : '';
+  $('hStd').className = S.sourceStd === 'SECAM' ? 'c-magenta' : 'c-green';
   $('mute').textContent = up(S.muted ? tr('Son coupé', 'Muted', 'Som cortado', 'Sonido silenciado', 'Ton aus') : tr('Son', 'Sound', 'Som', 'Sonido', 'Ton'));
   $('mute').className = 'btn ' + (S.muted ? 'red' : 'green');
   const vp = $('vidph');

@@ -417,6 +417,8 @@ final class AppModel: ObservableObject {
     @Published var durationMinutes = 60
     @Published var autoDecode = true
     @Published var isCapturing = false
+    /// Norme de la source pendant la capture : choisie (PAL, SECAM) ou détectée en mode AUTO
+    @Published var sourceStd = "PAL"
     @Published var captureStart: Date?
     @Published var elapsed: TimeInterval = 0
     @Published var frames: Int64 = 0
@@ -706,6 +708,7 @@ final class AppModel: ObservableObject {
         captureReady = false; usbErrors = 0; videoErrors = 0
         stopLive()
         isCapturing = true
+        sourceStd = videoStd == .secam ? "SECAM" : "PAL"
         captureStart = Date()
         elapsed = 0; frames = 0; rate = 0; lowRateSeconds = 0; samples = []
         lastPacketCount = 0; lastPacketDate = Date()
@@ -809,6 +812,7 @@ final class AppModel: ObservableObject {
         case "STD":
             if parts.count > 1 && parts[1] == "secam" { say(tr("Norme SECAM choisie : image décodée en SECAM, filtre du télétexte actif.", "SECAM standard selected: picture decoded as SECAM, teletext filter on.", "Norma SECAM escolhida: imagem descodificada em SECAM, filtro do teletexto ativo.", "Norma SECAM elegida: imagen decodificada en SECAM, filtro del teletexto activo.", "SECAM-Norm gewählt: Bild in SECAM dekodiert, Videotextfilter aktiv.")) } else { say(tr("Norme PAL choisie : filtre SECAM du télétexte désactivé.", "PAL standard selected: SECAM teletext filter disabled.", "Norma PAL escolhida: filtro SECAM do teletexto desativado.", "Norma PAL elegida: filtro SECAM del teletexto desactivado.", "PAL-Norm gewählt: SECAM-Videotextfilter deaktiviert.")) }
         case "SECAM":
+            if videoStd == .auto { sourceStd = parts.count > 1 && parts[1] == "on" ? "SECAM" : "PAL" }
             if parts.count > 1 && parts[1] == "on" {
                 say(tr("Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.", "SECAM source detected: subcarrier filter enabled on teletext.", "Fonte SECAM detetada: filtro da subportadora ativado no teletexto.", "Fuente SECAM detectada: filtro de subportadora activado en el teletexto.", "SECAM-Quelle erkannt: Hilfsträgerfilter für den Videotext aktiviert."))
             } else {
