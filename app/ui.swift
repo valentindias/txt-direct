@@ -452,11 +452,9 @@ struct ContentView: View {
                 TTText(tr("Entrée", "Input", "Entrada", "Entrada", "Eingang"), size: 13, color: TT.cyan, upper: true)
                 TTChoice(selection: $m.input, options: m.device.inputs.map { ($0, $0.label) }, color: TT.cyan)
                     .disabled(m.isCapturing)
-                TTHint(text: tr("Relie la sortie vidéo du magnétoscope (ou de toute autre source analogique) à cette entrée.", "Connect the VCR's video output (or any other analogue source) to this input.", "Liga a saída de vídeo do videogravador (ou de outra fonte analógica) a esta entrada.", "Conecta la salida de vídeo del reproductor VHS (o de cualquier otra fuente analógica) a esta entrada.", "Verbinde den Videoausgang des Videorekorders (oder einer anderen analogen Quelle) mit diesem Eingang."))
                 TTText(tr("Norme", "Standard", "Norma", "Norma", "Norm"), size: 13, color: TT.cyan, upper: true).padding(.top, 6)
                 TTChoice(selection: $m.videoStd, options: VideoStd.allCases.map { ($0, $0.label) }, color: TT.cyan)
                     .disabled(m.isCapturing)
-                TTHint(text: tr("Auto : PAL au départ ; si une source SECAM est détectée, l'image passe en SECAM et le filtre du télétexte s'active. SECAM ou PAL : norme imposée dès le départ.", "Auto: PAL at first; if a SECAM source is detected, the picture switches to SECAM and the teletext filter turns on. SECAM or PAL: standard forced from the start.", "Auto: PAL no início; se for detetada uma fonte SECAM, a imagem passa para SECAM e o filtro do teletexto é ativado. SECAM ou PAL: norma imposta desde o início.", "Auto: PAL al principio; si se detecta una fuente SECAM, la imagen pasa a SECAM y se activa el filtro del teletexto. SECAM o PAL: norma impuesta desde el principio.", "Auto: zunächst PAL; wird eine SECAM-Quelle erkannt, wechselt das Bild auf SECAM und der Videotextfilter wird aktiv. SECAM oder PAL: Norm von Anfang an festgelegt."))
             }
             VStack(alignment: .leading, spacing: 10) {
                 TTText(tr("Couleur de l'image", "Picture colour", "Cor da imagem", "Color de la imagen", "Bildfarbe"), size: 13, color: TT.cyan, upper: true)
@@ -471,17 +469,16 @@ struct ContentView: View {
                     Button(ttUpper(tr("Réinitialiser", "Reset", "Repor", "Restablecer", "Zurücksetzen"))) { m.colorSat = 100; m.colorBal = 0; m.colorHue = 0 }
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.white, size: 13))
                 }
-                TTHint(text: tr("Réglable pendant l'enregistrement. Ne touche que l'aperçu vidéo : le télétexte n'en dépend pas. En SECAM, la teinte agit peu : corrige plutôt avec bleu / rouge.", "Adjustable while recording. Only affects the video preview: teletext does not depend on it. In SECAM the hue has little effect: use blue / red instead.", "Ajustável durante a gravação. Só afeta a pré-visualização de vídeo: o teletexto não depende disso. Em SECAM, a tonalidade pouco atua: corrige antes com azul / vermelho.", "Ajustable durante la grabación. Solo afecta a la vista previa de vídeo: el teletexto no depende de ello. En SECAM el tono apenas actúa: corrige mejor con azul / rojo.", "Während der Aufnahme einstellbar. Betrifft nur die Videovorschau: Der Videotext hängt nicht davon ab. In SECAM wirkt der Farbton kaum: korrigiere lieber mit Blau / Rot."))
             }
-            .frame(width: 440, alignment: .leading)
+            .fixedSize()
         }
     }
 
     func colorRow(_ label: String, value: String, minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
-            TTText(label, size: 13, color: TT.white, upper: true).frame(width: 150, alignment: .leading)
+            TTText(label, size: 13, color: TT.white, upper: true).frame(width: 140, alignment: .leading)
             Button("−", action: minus).buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.green, size: 13))
-            TTText(value, size: 14, color: TT.yellow).monospacedDigit().frame(width: 120)
+            TTText(value, size: 14, color: TT.yellow).monospacedDigit().frame(width: 84)
             Button("+", action: plus).buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.green, size: 13))
         }
     }

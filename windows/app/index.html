@@ -19,7 +19,7 @@ button, select, input { font: inherit; }
 #hdr { height: 38px; flex: none; display: flex; align-items: center; padding: 0 18px; font-size: 18px; border-bottom: 3px solid var(--blue); white-space: pre; }
 #hdr .sp { flex: 1; }
 .c-red { color: var(--red); } .c-green { color: var(--green); } .c-yellow { color: var(--yellow); } .c-blue { color: var(--blue); }
-.colrow { display: flex; align-items: center; gap: 10px; margin: 4px 0; } .colrow .lbl { width: 150px; text-transform: uppercase; } .colrow .val { width: 120px; text-align: center; }
+.colrow { display: flex; align-items: center; gap: 10px; margin: 4px 0; } .colrow .lbl { width: 140px; text-transform: uppercase; } .colrow .val { width: 84px; text-align: center; }
 .c-magenta { color: var(--magenta); } .c-cyan { color: var(--cyan); } .c-white { color: var(--white); } .c-dim { color: var(--dim); }
 
 /* boutons « télétexte » */
@@ -128,18 +128,15 @@ select { background: var(--panel); color: var(--white); border: 0; padding: 4px 
       <div class="col" style="flex:1">
         <div class="h c-cyan" data-t="Entrée|Input|Entrada|Entrada|Eingang"></div>
         <div class="choice" id="inputs"></div>
-        <div class="hint" data-t="Relie la sortie vidéo du magnétoscope (ou de toute autre source analogique) à cette entrée.|Connect the VCR's video output (or any other analogue source) to this input.|Liga a saída de vídeo do videogravador (ou de outra fonte analógica) a esta entrada.|Conecta la salida de vídeo del reproductor VHS (o de cualquier otra fuente analógica) a esta entrada.|Verbinde den Videoausgang des Videorekorders (oder einer anderen analogen Quelle) mit diesem Eingang."></div>
         <div class="h c-cyan" style="margin-top:8px" data-t="Norme|Standard|Norma|Norma|Norm"></div>
         <div class="choice" id="stds"></div>
-        <div class="hint" data-t="Auto : PAL au départ ; si une source SECAM est détectée, l'image passe en SECAM et le filtre du télétexte s'active. SECAM ou PAL : norme imposée dès le départ.|Auto: PAL at first; if a SECAM source is detected, the picture switches to SECAM and the teletext filter turns on. SECAM or PAL: standard forced from the start.|Auto: PAL no início; se for detetada uma fonte SECAM, a imagem passa para SECAM e o filtro do teletexto é ativado. SECAM ou PAL: norma imposta desde o início.|Auto: PAL al principio; si se detecta una fuente SECAM, la imagen pasa a SECAM y se activa el filtro del teletexto. SECAM o PAL: norma impuesta desde el principio.|Auto: zunächst PAL; wird eine SECAM-Quelle erkannt, wechselt das Bild auf SECAM und der Videotextfilter wird aktiv. SECAM oder PAL: Norm von Anfang an festgelegt."></div>
       </div>
-      <div class="col" style="flex:0 0 440px">
+      <div class="col" style="flex:0 0 auto">
         <div class="h c-cyan" data-t="Couleur de l'image|Picture colour|Cor da imagem|Color de la imagen|Bildfarbe"></div>
         <div class="colrow"><span class="lbl" data-t="Saturation|Saturation|Saturação|Saturación|Sättigung"></span><button class="btn panel c-green" id="colSatM">−</button><span class="val c-yellow" id="colSat"></span><button class="btn panel c-green" id="colSatP">+</button></div>
         <div class="colrow"><span class="lbl" data-t="Bleu / rouge|Blue / red|Azul / vermelho|Azul / rojo|Blau / Rot"></span><button class="btn panel c-green" id="colBalM">−</button><span class="val c-yellow" id="colBal"></span><button class="btn panel c-green" id="colBalP">+</button></div>
         <div class="colrow"><span class="lbl" data-t="Teinte|Hue|Tonalidade|Tono|Farbton"></span><button class="btn panel c-green" id="colHueM">−</button><span class="val c-yellow" id="colHue"></span><button class="btn panel c-green" id="colHueP">+</button></div>
         <div class="colrow"><button class="btn panel" id="colReset" data-t="Réinitialiser|Reset|Repor|Restablecer|Zurücksetzen"></button></div>
-        <div class="hint" data-t="Réglable pendant l'enregistrement. Ne touche que l'aperçu vidéo : le télétexte n'en dépend pas. En SECAM, la teinte agit peu : corrige plutôt avec bleu / rouge.|Adjustable while recording. Only affects the video preview: teletext does not depend on it. In SECAM the hue has little effect: use blue / red instead.|Ajustável durante a gravação. Só afeta a pré-visualização de vídeo: o teletexto não depende disso. Em SECAM, a tonalidade pouco atua: corrige antes com azul / vermelho.|Ajustable durante la grabación. Solo afecta a la vista previa de vídeo: el teletexto no depende de ello. En SECAM el tono apenas actúa: corrige mejor con azul / rojo.|Während der Aufnahme einstellbar. Betrifft nur die Videovorschau: Der Videotext hängt nicht davon ab. In SECAM wirkt der Farbton kaum: korrigiere lieber mit Blau / Rot."></div>
       </div>
     </div></div>
     <!-- 2 Capture -->
