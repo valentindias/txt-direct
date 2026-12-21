@@ -62,10 +62,115 @@ class Votes {
   }
 }
 
+/** Vote sur les copies d'une rangée. On garde les 48 copies les plus fiables (et non les dernières reçues),
+ *  puis chaque copie vote avec un poids qui baisse avec ses désaccords : une copie propre l'emporte sur deux
+ *  copies abîmées de la même façon. */
+class RowVotes {
+  constructor() { this.data = new Uint8Array(40 * 4); this.n = 0; this.dis = []; this.ref = null; this.refAge = 0; this.cached = null; }
+  disagreeAt(j, r) { let d = 0; const o = j * 40; for (let i = 0; i < 40; i++) { const b = this.data[o + i]; if (!PARITY[b] || (b & 0x7F) !== r[i]) d++; } return d; }
+  vote(w) {
+    const out = new Uint8Array(40).fill(0x20), score = new Float64Array(128);
+    for (let i = 0; i < 40; i++) {
+      let best = -1, bestScore = 0;
+      for (let j = 0; j < this.n; j++) {
+        const b = this.data[j * 40 + i];
+        if (!PARITY[b]) continue;
+        const v = b & 0x7F;
+        score[v] += w ? w[j] : 1;
+        if (score[v] > bestScore) { bestScore = score[v]; best = v; }
+      }
+      for (let j = 0; j < this.n; j++) score[this.data[j * 40 + i] & 0x7F] = 0;
+      if (best >= 0) out[i] = best;
+    }
+    return out;
+  }
+  /** Consensus simple, recalculé de temps en temps : sert à juger les nouvelles copies. */
+  reference() {
+    if (!this.ref || this.refAge >= 8) {
+      this.ref = this.vote(null);
+      for (let j = 0; j < this.n; j++) this.dis[j] = this.disagreeAt(j, this.ref);
+      this.refAge = 0;
+    }
+    return this.ref;
+  }
+  add(bytes) {
+    if (bytes.length < 40) return;
+    this.cached = null; this.refAge++;
+    if (this.n < RowVotes.capacity) {
+      if ((this.n + 1) * 40 > this.data.length) { const d = new Uint8Array(Math.min(RowVotes.capacity, this.n * 2) * 40); d.set(this.data); this.data = d; }
+      this.data.set(bytes.subarray(0, 40), this.n * 40); this.dis.push(0); this.n++; this.ref = null;
+      return;
+    }
+    const r = this.reference();
+    let d = 0;
+    for (let i = 0; i < 40; i++) { const b = bytes[i]; if (!PARITY[b] || (b & 0x7F) !== r[i]) d++; }
+    let worst = 0;
+    for (let j = 1; j < this.n; j++) if (this.dis[j] > this.dis[worst]) worst = j;
+    if (d >= this.dis[worst]) return;
+    this.data.set(bytes.subarray(0, 40), worst * 40); this.dis[worst] = d;
+  }
+  result() {
+    if (this.cached) return this.cached;
+    const r0 = this.vote(null), w = new Float64Array(this.n);
+    for (let j = 0; j < this.n; j++) { const d = this.disagreeAt(j, r0); w[j] = 1 / ((1 + d) * (1 + d)); }
+    return (this.cached = this.vote(w));
+  }
+}
+RowVotes.capacity = 48;
+
+/** Une version du contenu d'une sous-page. Une page mise à jour pendant l'enregistrement (actualités, météo…)
+ *  en a plusieurs : on n'en affiche qu'une, au lieu de mélanger l'ancienne et la nouvelle. */
+class TTVersion {
+  constructor() { this.rows = new Array(25).fill(null); this.copies = 0; this.last = 0; }
+  get rowCount() { let c = 0; for (const r of this.rows) if (r) c++; return c; }
+}
+
 class SubPage {
-  constructor() { this.seen = 0; this.nationalVotes = new Int32Array(8); this.header = new Votes(); this.rows = new Array(25).fill(null); }
+  constructor() { this.seen = 0; this.nationalVotes = new Int32Array(8); this.header = new Votes(); this.versions = []; this.tx = new Map(); }
   get national() { let m = 0; for (let i = 1; i < 8; i++) if (this.nationalVotes[i] > this.nationalVotes[m]) m = i; return m; }
-  get hasRows() { return this.rows.some((r) => r); }
+  get hasRows() { return this.tx.size > 0 || this.versions.some((v) => v.rowCount > 0); }
+  /** Range la diffusion reçue dans la version qui lui ressemble, ou en ouvre une nouvelle si son texte diffère
+   *  de toutes sur plus de la moitié des caractères lisibles (vrai changement de contenu, pas du bruit). */
+  closeTransmission(serial) {
+    if (!this.tx.size) return;
+    let bestV = null, bestRatio = 2, overlap = false;
+    for (const v of this.versions) {
+      let diff = 0, cmp = 0;
+      for (const [r, bytes] of this.tx) {
+        const rv = v.rows[r];
+        if (!rv) continue;
+        const cons = rv.reference();
+        for (let i = 0; i < 40; i++) { if (!PARITY[bytes[i]]) continue; cmp++; if (cons[i] !== (bytes[i] & 0x7F)) diff++; }
+      }
+      if (cmp < 20) continue;
+      overlap = true;
+      const ratio = diff / cmp;
+      if (ratio < bestRatio) { bestRatio = ratio; bestV = v; }
+    }
+    let target;
+    if (bestV && bestRatio <= 0.5) target = bestV;
+    else if (!overlap && this.versions.length) target = this.versions.reduce((a, b) => (b.copies > a.copies ? b : a));   // diffusion partielle
+    else {
+      if (this.versions.length >= 8) {
+        let i = 0;
+        this.versions.forEach((v, k) => { const w = this.versions[i]; if (v.copies < w.copies || (v.copies === w.copies && v.last < w.last)) i = k; });
+        this.versions.splice(i, 1);
+      }
+      target = new TTVersion();
+      this.versions.push(target);
+    }
+    for (const [r, bytes] of this.tx) { if (!target.rows[r]) target.rows[r] = new RowVotes(); target.rows[r].add(bytes); }
+    target.copies++; target.last = serial;
+    this.tx = new Map();
+  }
+  /** Version affichée : la plus reçue, puis la plus complète, puis la plus récente. */
+  get bestVersion() {
+    let best = null;
+    for (const v of this.versions) {
+      if (!best || v.copies > best.copies || (v.copies === best.copies && (v.rowCount > best.rowCount || (v.rowCount === best.rowCount && v.last > best.last)))) best = v;
+    }
+    return best;
+  }
 }
 
 /** Reçoit le flux t42 (42 octets par paquet) en continu et reconstitue les pages. */
@@ -73,7 +178,11 @@ class TeletextStore {
   constructor(minSeen = 2) {
     this.minSeen = minSeen; this.subpages = new Map(); this.current = new Map(); this.pending = new Uint8Array(0);
     this.status = new Votes(); this.dayVotes = new Map(); this.minuteVotes = new Map(); this.version = 0; this.packets = 0;
+    this.serial = 0; this.openPages = new Set();
   }
+  closeSub(sp) { if (!sp.tx.size) return; sp.closeTransmission(++this.serial); this.openPages.delete(sp); }
+  /** Range les diffusions encore ouvertes, pour que l'affichage les prenne en compte. */
+  flushOpen() { for (const sp of [...this.openPages]) this.closeSub(sp); }
   feed(buf) {
     let p = buf;
     if (this.pending.length) { p = new Uint8Array(this.pending.length + buf.length); p.set(this.pending); p.set(buf, this.pending.length); }
@@ -91,6 +200,8 @@ class TeletextStore {
     if (row === 0) {
       const h = [];
       for (let i = 2; i <= 9; i++) h.push(ham(p[o + i]));
+      const prev = this.current.get(mag);
+      if (prev) this.closeSub(prev);
       if (h.includes(-1)) { this.current.delete(mag); return; }
       const units = h[0], tens = h[1];
       let page = (mag << 8) | (tens << 4) | units;
@@ -105,6 +216,7 @@ class TeletextStore {
       if (!byPage) { byPage = new Map(); this.subpages.set(page, byPage); }
       let sp = byPage.get(sub);
       if (!sp) { sp = new SubPage(); byPage.set(sub, sp); }
+      this.closeSub(sp);
       sp.seen++;
       const c = h[7];
       sp.nationalVotes[(((c >> 1) & 1) << 2) | (((c >> 2) & 1) << 1) | ((c >> 3) & 1)]++;
@@ -113,8 +225,8 @@ class TeletextStore {
     } else if (row >= 1 && row <= 24) {
       const sp = this.current.get(mag);
       if (!sp) return;
-      if (!sp.rows[row]) sp.rows[row] = new Votes();
-      sp.rows[row].add(p.slice(o + 2, o + 42));
+      sp.tx.set(row, p.slice(o + 2, o + 42));
+      this.openPages.add(sp);
     } else if (row === 30 && mag === 8) {
       this.parse830(p, o);
     }
@@ -150,6 +262,7 @@ class TeletextStore {
     this.minuteVotes.set(k, (this.minuteVotes.get(k) || 0) + 1);
   }
   pageList() {
+    this.flushOpen();
     const out = [];
     for (const [page, subs] of this.subpages) {
       if (((page >> 4) & 0xF) > 9 || (page & 0xF) > 9) continue;     // pages hexadécimales : pas pour l'affichage
@@ -161,12 +274,14 @@ class TeletextStore {
     return out.sort((x, y) => x.page - y.page);
   }
   render(page, sub) {
+    this.flushOpen();
     const sp = this.subpages.get(page)?.get(sub);
     if (!sp) return null;
     const rows = Array.from({ length: 25 }, () => new Uint8Array(40).fill(0x20));
     const h = sp.header.result();
     for (let i = 0; i < Math.min(32, h.length); i++) rows[0][8 + i] = h[i];
-    for (let r = 1; r <= 24; r++) if (sp.rows[r]) { const x = sp.rows[r].result(); if (x.length === 40) rows[r] = x; }
+    const ver = sp.bestVersion;
+    if (ver) for (let r = 1; r <= 24; r++) if (ver.rows[r]) rows[r] = ver.rows[r].result();
     return { rows, national: sp.national };
   }
   broadcast() {

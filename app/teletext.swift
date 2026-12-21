@@ -105,13 +105,143 @@ final class Votes {
     }
 }
 
+/// Vote sur les copies d'une rangée. On garde les 48 copies les plus fiables (et non les dernières
+/// reçues), puis chaque copie vote avec un poids qui baisse avec ses désaccords : une copie propre
+/// l'emporte sur deux copies abîmées de la même façon.
+final class RowVotes {
+    static let capacity = 48
+    private var data: [UInt8] = []       // copies à la suite, 40 octets chacune
+    private var dis: [Int] = []          // désaccords de chaque copie avec la référence
+    private var ref: [UInt8]?
+    private var refAge = 0
+    private var cached: [UInt8]?
+    private var n: Int { dis.count }
+
+    private func disagree(_ j: Int, _ r: [UInt8]) -> Int {
+        var d = 0
+        for i in 0..<40 { let b = data[j * 40 + i]; if !oddParity(b) || (b & 0x7F) != r[i] { d += 1 } }
+        return d
+    }
+
+    private func vote(weights: [Double]?) -> [UInt8] {
+        var out = [UInt8](repeating: 0x20, count: 40)
+        var score = [Double](repeating: 0, count: 128)
+        for i in 0..<40 {
+            var best = -1, bestScore = 0.0
+            for j in 0..<n {
+                let b = data[j * 40 + i]
+                guard oddParity(b) else { continue }
+                let v = Int(b & 0x7F)
+                score[v] += weights?[j] ?? 1
+                if score[v] > bestScore { bestScore = score[v]; best = v }
+            }
+            for j in 0..<n { score[Int(data[j * 40 + i] & 0x7F)] = 0 }
+            if best >= 0 { out[i] = UInt8(best) }
+        }
+        return out
+    }
+
+    /// Consensus simple, recalculé de temps en temps : sert à juger les nouvelles copies.
+    func reference() -> [UInt8] {
+        if ref == nil || refAge >= 8 {
+            let r = vote(weights: nil)
+            ref = r
+            for j in 0..<n { dis[j] = disagree(j, r) }
+            refAge = 0
+        }
+        return ref!
+    }
+
+    func add(_ bytes: [UInt8]) {
+        guard bytes.count >= 40 else { return }
+        cached = nil
+        refAge += 1
+        if n < RowVotes.capacity {
+            data.append(contentsOf: bytes.prefix(40)); dis.append(0); ref = nil
+            return
+        }
+        let r = reference()
+        var d = 0
+        for i in 0..<40 { let b = bytes[i]; if !oddParity(b) || (b & 0x7F) != r[i] { d += 1 } }
+        guard let worst = dis.indices.max(by: { dis[$0] < dis[$1] }), d < dis[worst] else { return }
+        data.replaceSubrange((worst * 40)..<(worst * 40 + 40), with: bytes.prefix(40))
+        dis[worst] = d
+    }
+
+    func result() -> [UInt8] {
+        if let c = cached { return c }
+        let r0 = vote(weights: nil)
+        let w = (0..<n).map { j -> Double in let d = Double(disagree(j, r0)); return 1 / ((1 + d) * (1 + d)) }
+        let out = vote(weights: w)
+        cached = out
+        return out
+    }
+}
+
+/// Une version du contenu d'une sous-page. Une page mise à jour pendant l'enregistrement (actualités,
+/// météo…) en a plusieurs : on n'en affiche qu'une, au lieu de mélanger l'ancienne et la nouvelle.
+final class TTVersion {
+    var rows = [RowVotes?](repeating: nil, count: 25)
+    var copies = 0
+    var last = 0
+    var rowCount: Int { rows.reduce(0) { $0 + ($1 == nil ? 0 : 1) } }
+}
+
 final class TTSubPage {
+    static let maxVersions = 8
     var seen = 0
     var nationalVotes = [Int](repeating: 0, count: 8)
     let header = Votes()
-    var rows = [Votes?](repeating: nil, count: 25)
+    var versions: [TTVersion] = []
+    var tx: [Int: [UInt8]] = [:]       // rangées de la diffusion en cours de réception
     var national: Int { nationalVotes.indices.max { nationalVotes[$0] < nationalVotes[$1] } ?? 0 }
-    var hasRows: Bool { rows.contains { $0 != nil } }
+    var hasRows: Bool { !tx.isEmpty || versions.contains { $0.rowCount > 0 } }
+
+    /// Range la diffusion reçue dans la version qui lui ressemble, ou en ouvre une nouvelle si
+    /// son texte diffère de toutes sur plus de la moitié des caractères lisibles (vrai changement de
+    /// contenu, pas du bruit).
+    func closeTransmission(serial: Int) {
+        guard !tx.isEmpty else { return }
+        var bestV: TTVersion? = nil, bestRatio = 2.0, overlap = false
+        for v in versions {
+            var diff = 0, cmp = 0
+            for (r, bytes) in tx {
+                guard let rv = v.rows[r] else { continue }
+                let cons = rv.reference()
+                for i in 0..<min(40, bytes.count) where oddParity(bytes[i]) {
+                    cmp += 1
+                    if cons[i] != bytes[i] & 0x7F { diff += 1 }
+                }
+            }
+            guard cmp >= 20 else { continue }
+            overlap = true
+            let ratio = Double(diff) / Double(cmp)
+            if ratio < bestRatio { bestRatio = ratio; bestV = v }
+        }
+        var target: TTVersion
+        if let v = bestV, bestRatio <= 0.5 { target = v }
+        else if !overlap, let v = versions.max(by: { $0.copies < $1.copies }) { target = v }   // diffusion partielle
+        else {
+            if versions.count >= TTSubPage.maxVersions,
+               let i = versions.indices.min(by: { (versions[$0].copies, versions[$0].last) < (versions[$1].copies, versions[$1].last) }) {
+                versions.remove(at: i)
+            }
+            target = TTVersion()
+            versions.append(target)
+        }
+        for (r, bytes) in tx {
+            if target.rows[r] == nil { target.rows[r] = RowVotes() }
+            target.rows[r]!.add(bytes)
+        }
+        target.copies += 1
+        target.last = serial
+        tx = [:]
+    }
+
+    /// Version affichée : la plus reçue, puis la plus complète, puis la plus récente.
+    var bestVersion: TTVersion? {
+        versions.max { ($0.copies, $0.rowCount, $0.last) < ($1.copies, $1.rowCount, $1.last) }
+    }
 }
 
 struct TTPageInfo: Identifiable, Equatable {
@@ -144,6 +274,8 @@ final class TeletextStore: @unchecked Sendable {
     private var minuteVotes: [Int: Int] = [:]
     private var _version = 0
     private var _packets = 0
+    private var serial = 0
+    private var openPages: [ObjectIdentifier: TTSubPage] = [:]
     /// Nombre minimal de réceptions d'une page pour l'afficher (1 pour un fichier déjà corrigé)
     let minSeen: Int
 
@@ -174,7 +306,7 @@ final class TeletextStore: @unchecked Sendable {
         case 0:
             var h = [Int]()
             for i in 2...9 { h.append(ham(p[o + i])) }
-            guard !h.contains(-1) else { current[mag] = nil; return }
+            guard !h.contains(-1) else { if let prev = current[mag] { close(prev) }; current[mag] = nil; return }
             let units = h[0], tens = h[1]
             var page = (mag << 8) | (tens << 4) | units
             var sub = h[2] | ((h[3] & 7) << 4) | (h[4] << 8) | ((h[5] & 3) << 12)
@@ -182,7 +314,7 @@ final class TeletextStore: @unchecked Sendable {
                 // En-tête « FF » : normalement du remplissage. Sur certaines cassettes, le numéro de page
                 // des vrais en-têtes est illisible et ressort en FF ; on le reprend alors dans le texte
                 // de l'en-tête (ex. « tt-TV1  454 di 17 jun »), s'il commence par le chiffre du magazine.
-                guard let fromText = pageFromHeaderText(p, o, mag: mag) else { current[mag] = nil; return }
+                guard let fromText = pageFromHeaderText(p, o, mag: mag) else { if let prev = current[mag] { close(prev) }; current[mag] = nil; return }
                 page = fromText
                 sub = 0
             }
@@ -193,6 +325,8 @@ final class TeletextStore: @unchecked Sendable {
                 byPage[sub] = sp
                 subpages[page] = byPage
             }
+            if let prev = current[mag] { close(prev) }
+            close(sp)
             sp.seen += 1
             let c = h[7]   // C11 C12 C13 C14
             sp.nationalVotes[(((c >> 1) & 1) << 2) | (((c >> 2) & 1) << 1) | ((c >> 3) & 1)] += 1
@@ -200,13 +334,25 @@ final class TeletextStore: @unchecked Sendable {
             current[mag] = sp
         case 1...24:
             guard let sp = current[mag] else { return }
-            if sp.rows[row] == nil { sp.rows[row] = Votes() }
-            sp.rows[row]!.add(p[(o + 2)..<(o + 42)])
+            sp.tx[row] = Array(p[(o + 2)..<(o + 42)])
+            openPages[ObjectIdentifier(sp)] = sp
         case 30 where mag == 8:
             parse830(p, o)
         default:
             break
         }
+    }
+
+    private func close(_ sp: TTSubPage) {
+        guard !sp.tx.isEmpty else { return }
+        serial += 1
+        sp.closeTransmission(serial: serial)
+        openPages[ObjectIdentifier(sp)] = nil
+    }
+
+    /// Range les diffusions encore ouvertes, pour que l'affichage les prenne en compte.
+    private func flushOpen() {
+        for sp in openPages.values { close(sp) }
     }
 
     private func pageFromHeaderText(_ p: [UInt8], _ o: Int, mag: Int) -> Int? {
@@ -249,6 +395,7 @@ final class TeletextStore: @unchecked Sendable {
 
     func pageList() -> [TTPageInfo] {
         lock.lock(); defer { lock.unlock() }
+        flushOpen()
         var out: [TTPageInfo] = []
         for (page, subs) in subpages {
             // les pages aux numéros hexadécimaux (A–F) ne sont pas destinées à l'affichage
@@ -263,15 +410,13 @@ final class TeletextStore: @unchecked Sendable {
 
     func render(page: Int, sub: Int) -> TTPageData? {
         lock.lock(); defer { lock.unlock() }
+        flushOpen()
         guard let sp = subpages[page]?[sub] else { return nil }
         var rows = [[UInt8]](repeating: [UInt8](repeating: 0x20, count: 40), count: 25)
         let h = sp.header.result()
         for i in 0..<min(32, h.count) { rows[0][8 + i] = h[i] }
-        for r in 1...24 {
-            if let v = sp.rows[r] {
-                let x = v.result()
-                if x.count == 40 { rows[r] = x }
-            }
+        if let ver = sp.bestVersion {
+            for r in 1...24 { if let v = ver.rows[r] { rows[r] = v.result() } }
         }
         return TTPageData(rows: rows, national: sp.national)
     }
