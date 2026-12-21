@@ -36,7 +36,7 @@ const INPUTS = [{ v: 0, l: () => 'Composite' }, { v: 1, l: () => tr('S-Vidéo', 
 
 // ---------- État ----------
 const S = {
-  tab: pref('tab', 'source'), device: pref('device', 'vgb100'), input: pref('input', 0),
+  tab: pref('tab', 'source'), device: pref('device', 'vgb100'), input: pref('input', 0), std: pref('std', 'auto'),
   outFolder: pref('outFolder', null), liveDecode: pref('liveDecode', true), preview: pref('preview', true),
   muted: pref('muted', false), gpu: pref('gpu', true), keepRaw: pref('keepRaw', true), makeSquash: pref('makeSquash', true),
   makeHTML: pref('makeHTML', true), charset: pref('charset', -1),
@@ -147,7 +147,7 @@ function startCapture() {
   const vbiPath = uniquePath(S.outFolder, name, '.vbi');
   const out = fs.createWriteStream(vbiPath);
   const shmPath = S.preview ? path.join(P.temp, `txt-direct-apercu-${process.pid}.shm`) : '';
-  const proc = spawn(capBin(), [seqDir(), String(S.input), '0', shmPath, S.device], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  const proc = spawn(capBin(), [seqDir(), String(S.input), '0', shmPath, S.device], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, VGB_STD: S.std } });
   Object.assign(S, { capturing: true, ready: false, stopping: false, proc, captureFile: vbiPath, captureStart: Date.now(), frames: 0, usbErr: 0, vidErr: 0, bytes: 0, rate: 0, samples: [], shmPath });
   S.lastFrame = null;
   resetTeletext(new TeletextStore());
@@ -206,6 +206,10 @@ function helperSaid(line) {
     }
     case 'WARN': say(line.slice(5), null, null, null, null, true); break;
     case 'INFO': say(line.slice(5)); break;
+    case 'STD':
+      if (p[1] === 'secam') say('Norme SECAM choisie : image décodée en SECAM, filtre du télétexte actif.', 'SECAM standard selected: picture decoded as SECAM, teletext filter on.', 'Norma SECAM escolhida: imagem descodificada em SECAM, filtro do teletexto ativo.', 'Norma SECAM elegida: imagen decodificada en SECAM, filtro del teletexto activo.', 'SECAM-Norm gewählt: Bild in SECAM dekodiert, Videotextfilter aktiv.');
+      else say('Norme PAL choisie : filtre SECAM du télétexte désactivé.', 'PAL standard selected: SECAM teletext filter disabled.', 'Norma PAL escolhida: filtro SECAM do teletexto desativado.', 'Norma PAL elegida: filtro SECAM del teletexto desactivado.', 'PAL-Norm gewählt: SECAM-Videotextfilter deaktiviert.');
+      break;
     case 'SECAM':
       if (p[1] === 'on') say('Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.', 'SECAM source detected: subcarrier filter enabled on teletext.', 'Fonte SECAM detetada: filtro da subportadora ativado no teletexto.', 'Fuente SECAM detectada: filtro de subportadora activado en el teletexto.', 'SECAM-Quelle erkannt: Hilfsträgerfilter für den Videotext aktiviert.');
       else say('Plus de sous-porteuse SECAM : filtre du télétexte désactivé.', 'SECAM subcarrier gone: teletext filter disabled.', 'Subportadora SECAM ausente: filtro do teletexto desativado.', 'Ya no hay subportadora SECAM: filtro del teletexto desactivado.', 'Kein SECAM-Hilfsträger mehr: Videotextfilter deaktiviert.');
@@ -582,6 +586,13 @@ function renderSource() {
     b.className = 'btn' + (S.input === i.v ? ' on' : ''); b.textContent = up(i.l()); b.disabled = S.capturing;
     b.onclick = () => { S.input = i.v; setPref('input', i.v); renderAll(); };
     ib.appendChild(b);
+  }
+  const sb = $('stds'); sb.innerHTML = '';
+  for (const v of ['auto', 'pal', 'secam']) {
+    const b = document.createElement('button');
+    b.className = 'btn' + (S.std === v ? ' on' : ''); b.textContent = v.toUpperCase(); b.disabled = S.capturing;
+    b.onclick = () => { S.std = v; setPref('std', v); renderAll(); };
+    sb.appendChild(b);
   }
 }
 function renderRec() {

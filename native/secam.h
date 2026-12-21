@@ -36,8 +36,12 @@ static void sc_lowpass_c(const int *coef, const unsigned char *in, int *out, int
 }
 
 // Traite une image VBI (nlines lignes de w octets) en place. Renvoie 1 si l'état a changé.
+static int sc_force = -1;   // norme choisie dans l'app : -1 détection auto, 0 PAL (jamais de filtre), 1 SECAM (toujours)
+
 static int secam_process(unsigned char *frame, int nlines, int w) {
     static int lo[2048], lo5[2048];
+    if (sc_force == 0) { sc_on = 0; return 0; }
+    if (sc_force == 1) sc_on = 1;
     double eband = 0, elo = 0, etop = 0;
     for (int l = 0; l < nlines; l++) {
         unsigned char *p = frame + (size_t)l * w;
@@ -58,6 +62,7 @@ static int secam_process(unsigned char *frame, int nlines, int w) {
     sc_hist[sc_hpos] = hit;
     sc_hpos = (sc_hpos + 1) % 25;
     if (sc_on) sc_frames_on++;
+    if (sc_force >= 0) return 0;
     if (!sc_on && sc_hcount >= 15) { sc_on = 1; return 1; }
     if (sc_on && sc_hcount <= 5) { sc_on = 0; return 1; }
     return 0;

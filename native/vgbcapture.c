@@ -336,6 +336,8 @@ static void find_interfaces(void) {
     fprintf(stderr, "INFO %s interfaces son %d vidéo %d vbi %d\n", dev->key, IF_AUD, IF_VID, IF_VBI);
 }
 
+static int std_nib = 0;   // 0 = séquences telles que relevées (PAL)
+
 static int replay(const char *dir, const char *name) {
     char path[4096];
     snprintf(path, sizeof path, "%s/%s/%s", dir, dev->key, name);
@@ -351,6 +353,9 @@ static int replay(const char *dir, const char *name) {
         int dl = hd[13] | hd[14] << 8;
         if (dl > (int)sizeof buf || (dl && fread(buf, 1, dl, f) != (size_t)dl)) { fails++; break; }
         if (delay) usleep(delay);
+        // Norme vidéo choisie : registre 0x400 du décodeur, bits 0-3 (4 = PAL relevé dans les séquences, C = SECAM)
+        if (std_nib && kind == 1 && rt == 0x40 && rq == 0x00 && wv == 0x8829 && wi == 0x400 && dl == 4 && (buf[0] & 0x0f) == 4)
+            buf[0] = (unsigned char)((buf[0] & 0xf0) | std_nib);
         int r;
         if (kind == 2) r = libusb_set_interface_alt_setting(h, map_if(wi), wv);
         else if (kind == 3 && dl >= 2) {
@@ -425,6 +430,10 @@ int main(int argc, char **argv) {
     const char *dir = argv[1];
     int input = atoi(argv[2]) ? 1 : 0;
     double duration = argc > 3 ? atof(argv[3]) : 0;
+    // Norme de la source (variable VGB_STD) : auto (PAL, filtre SECAM du télétexte si détecté), pal, secam
+    const char *std = getenv("VGB_STD");
+    if (std && !strcmp(std, "pal"))   { std_nib = 0x4; sc_force = 0; fprintf(stderr, "STD pal\n"); }
+    if (std && !strcmp(std, "secam")) { std_nib = 0xc; sc_force = 1; fprintf(stderr, "STD secam\n"); }
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);           // images VBI brutes : pas de conversion de fin de ligne
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);

@@ -363,6 +363,13 @@ enum CaptureDevice: String, CaseIterable, Identifiable {
     var untested: Bool { self == .usblive2 }
 }
 
+/// Norme de la source, transmise au module de capture (variable VGB_STD).
+enum VideoStd: String, CaseIterable, Identifiable {
+    case auto, pal, secam
+    var id: String { rawValue }
+    var label: String { rawValue.uppercased() }
+}
+
 enum CaptureInput: Int, CaseIterable, Identifiable {
     case composite = 0, svideo = 1
     var id: Int { rawValue }
@@ -403,6 +410,9 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(outFolder.path, forKey: "outFolder") }
     }
     @Published var input: CaptureInput = .composite
+    @Published var videoStd: VideoStd = VideoStd(rawValue: UserDefaults.standard.string(forKey: "videoStd") ?? "") ?? .auto {
+        didSet { UserDefaults.standard.set(videoStd.rawValue, forKey: "videoStd") }
+    }
     @Published var limitDuration = false
     @Published var durationMinutes = 60
     @Published var autoDecode = true
@@ -666,6 +676,9 @@ final class AppModel: ObservableObject {
         let p = Process()
         p.executableURL = captureHelper
         p.arguments = [seqDir.path, String(input.rawValue), String(secs), videoPreviewOn || ndiVideo ? previewPath : "", device.rawValue]
+        var helperEnv = ProcessInfo.processInfo.environment
+        helperEnv["VGB_STD"] = videoStd.rawValue
+        p.environment = helperEnv
         p.standardOutput = fh
         p.standardInput = FileHandle.nullDevice
         let errPipe = Pipe()
@@ -793,6 +806,8 @@ final class AppModel: ObservableObject {
             }
         case "WARN":
             say(parts.dropFirst().joined(separator: " "), error: true)
+        case "STD":
+            if parts.count > 1 && parts[1] == "secam" { say(tr("Norme SECAM choisie : image décodée en SECAM, filtre du télétexte actif.", "SECAM standard selected: picture decoded as SECAM, teletext filter on.", "Norma SECAM escolhida: imagem descodificada em SECAM, filtro do teletexto ativo.", "Norma SECAM elegida: imagen decodificada en SECAM, filtro del teletexto activo.", "SECAM-Norm gewählt: Bild in SECAM dekodiert, Videotextfilter aktiv.")) } else { say(tr("Norme PAL choisie : filtre SECAM du télétexte désactivé.", "PAL standard selected: SECAM teletext filter disabled.", "Norma PAL escolhida: filtro SECAM do teletexto desativado.", "Norma PAL elegida: filtro SECAM del teletexto desactivado.", "PAL-Norm gewählt: SECAM-Videotextfilter deaktiviert.")) }
         case "SECAM":
             if parts.count > 1 && parts[1] == "on" {
                 say(tr("Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.", "SECAM source detected: subcarrier filter enabled on teletext.", "Fonte SECAM detetada: filtro da subportadora ativado no teletexto.", "Fuente SECAM detectada: filtro de subportadora activado en el teletexto.", "SECAM-Quelle erkannt: Hilfsträgerfilter für den Videotext aktiviert."))
