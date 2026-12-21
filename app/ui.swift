@@ -447,7 +447,7 @@ struct ContentView: View {
                 }
                 TTHint(text: tr("Le boîtier branché est choisi automatiquement.", "The plugged-in device is selected automatically.", "O dispositivo ligado é escolhido automaticamente.", "El dispositivo conectado se elige automáticamente.", "Das angeschlossene Gerät wird automatisch ausgewählt."))
             }
-            .frame(maxWidth: 620, alignment: .leading)
+            .frame(maxWidth: 520, alignment: .leading)
             VStack(alignment: .leading, spacing: 10) {
                 TTText(tr("Entrée", "Input", "Entrada", "Entrada", "Eingang"), size: 13, color: TT.cyan, upper: true)
                 TTChoice(selection: $m.input, options: m.device.inputs.map { ($0, $0.label) }, color: TT.cyan)
@@ -457,7 +457,9 @@ struct ContentView: View {
                 TTChoice(selection: $m.videoStd, options: VideoStd.allCases.map { ($0, $0.label) }, color: TT.cyan)
                     .disabled(m.isCapturing)
                 TTHint(text: tr("Auto : PAL au départ ; si une source SECAM est détectée, l'image passe en SECAM et le filtre du télétexte s'active. SECAM ou PAL : norme imposée dès le départ.", "Auto: PAL at first; if a SECAM source is detected, the picture switches to SECAM and the teletext filter turns on. SECAM or PAL: standard forced from the start.", "Auto: PAL no início; se for detetada uma fonte SECAM, a imagem passa para SECAM e o filtro do teletexto é ativado. SECAM ou PAL: norma imposta desde o início.", "Auto: PAL al principio; si se detecta una fuente SECAM, la imagen pasa a SECAM y se activa el filtro del teletexto. SECAM o PAL: norma impuesta desde el principio.", "Auto: zunächst PAL; wird eine SECAM-Quelle erkannt, wechselt das Bild auf SECAM und der Videotextfilter wird aktiv. SECAM oder PAL: Norm von Anfang an festgelegt."))
-                TTText(tr("Couleur de l'image", "Picture colour", "Cor da imagem", "Color de la imagen", "Bildfarbe"), size: 13, color: TT.cyan, upper: true).padding(.top, 6)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                TTText(tr("Couleur de l'image", "Picture colour", "Cor da imagem", "Color de la imagen", "Bildfarbe"), size: 13, color: TT.cyan, upper: true)
                 colorRow(tr("Saturation", "Saturation", "Saturação", "Saturación", "Sättigung"), value: "\(m.colorSat) %",
                          minus: { m.colorSat = max(0, m.colorSat - 10) }, plus: { m.colorSat = min(200, m.colorSat + 10) })
                 colorRow(tr("Bleu / rouge", "Blue / red", "Azul / vermelho", "Azul / rojo", "Blau / Rot"),
@@ -471,6 +473,7 @@ struct ContentView: View {
                 }
                 TTHint(text: tr("Réglable pendant l'enregistrement. Ne touche que l'aperçu vidéo : le télétexte n'en dépend pas. En SECAM, la teinte agit peu : corrige plutôt avec bleu / rouge.", "Adjustable while recording. Only affects the video preview: teletext does not depend on it. In SECAM the hue has little effect: use blue / red instead.", "Ajustável durante a gravação. Só afeta a pré-visualização de vídeo: o teletexto não depende disso. Em SECAM, a tonalidade pouco atua: corrige antes com azul / vermelho.", "Ajustable durante la grabación. Solo afecta a la vista previa de vídeo: el teletexto no depende de ello. En SECAM el tono apenas actúa: corrige mejor con azul / rojo.", "Während der Aufnahme einstellbar. Betrifft nur die Videovorschau: Der Videotext hängt nicht davon ab. In SECAM wirkt der Farbton kaum: korrigiere lieber mit Blau / Rot."))
             }
+            .frame(width: 440, alignment: .leading)
         }
     }
 
