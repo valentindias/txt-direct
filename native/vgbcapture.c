@@ -51,6 +51,7 @@ static int IF_VID = 3, IF_VBI = 4, IF_AUD = 2, IF_HANC = 5;   // valeurs du VGB1
 #define FRAME_BYTES (LINE_W * LINES_PER_FIELD * 2)
 
 static volatile sig_atomic_t stop_req = 0;
+static int std_pending = 0;   // norme de l'image à appliquer (mode auto), depuis la boucle principale
 static int unplugged = 0, write_failed = 0;
 static libusb_device_handle *h;
 static long long nok = 0, nerr = 0, nstall = 0, nframes = 0;
@@ -226,6 +227,7 @@ static void emit_frame(void) {
     if (secam_process(frame, LINES_PER_FIELD * 2, LINE_W)) {
         fprintf(stderr, "SECAM %s\n", sc_on ? "on" : "off");
         fflush(stderr);
+        if (sc_force < 0) std_pending = sc_on ? 0xc : 0x4;   // mode auto : l'image suit la source
     }
     if (fwrite(frame, 1, FRAME_BYTES, stdout) != FRAME_BYTES) { write_failed = 1; stop_req = 1; }
     fflush(stdout);
@@ -338,6 +340,59 @@ static void find_interfaces(void) {
 
 static int std_nib = 0;   // 0 = séquences telles que relevées (PAL)
 
+/* Registres du décodeur vidéo (I2C 0x88) : un octet, lecture puis écriture. */
+static int reg_read(int reg) {
+    unsigned char b = 0;
+    int r = libusb_control_transfer(h, 0xc0, 0x04, 0x8829, reg, &b, 1, 1000);
+    return r < 0 ? -1 : b;
+}
+static int reg_write(int reg, int v) {
+    unsigned char b = (unsigned char)v;
+    return libusb_control_transfer(h, 0x40, 0x00, 0x8829, reg, &b, 1, 1000) < 0 ? -1 : 0;
+}
+
+/* Couleur de l'image : saturation (%), équilibre bleu/rouge (-50…50), teinte (-128…127), appliqués
+   par rapport aux valeurs lues au démarrage (0x420 saturation U, 0x421 saturation V, 0x422 teinte). */
+static int col_base[3] = {-1, -1, -1};
+static int col_sat = 100, col_bal = 0, col_hue = 0, col_pending = 0;
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static void color_apply(void) {
+    if (col_base[0] < 0) return;
+    int u = clampi(col_base[0] * col_sat * (100 + col_bal) / 10000, 0, 255);
+    int v = clampi(col_base[1] * col_sat * (100 - col_bal) / 10000, 0, 255);
+    int hue = clampi((signed char)col_base[2] + col_hue, -128, 127);
+    reg_write(0x420, u); reg_write(0x421, v); reg_write(0x422, hue & 0xff);
+}
+static void color_parse(const char *t) {
+    int a, b, c;
+    if (sscanf(t, "%d %d %d", &a, &b, &c) == 3) {
+        col_sat = clampi(a, 0, 200); col_bal = clampi(b, -50, 50); col_hue = clampi(c, -128, 127);
+        col_pending = 1;
+    }
+}
+
+/* Norme de décodage de l'image (registre 0x400, bits 0-3 : 4 PAL, C SECAM), changée en direct
+   en mode auto quand une source SECAM apparaît ou disparaît. */
+static void std_apply(int nib) {
+    int b = reg_read(0x400);
+    if (b < 0) return;
+    if (reg_write(0x400, (b & 0xf0) | nib) == 0) fprintf(stderr, "VSTD %s\n", nib == 0xc ? "secam" : "pal");
+}
+
+/* Commandes de l'application sur l'entrée standard, une par ligne : « C sat équilibre teinte », « q ». */
+static char cmd_buf[256];
+static int cmd_len = 0;
+static void cmd_feed(const char *c, int n) {
+    for (int i = 0; i < n; i++) {
+        if (c[i] == 'q') stop_req = 1;
+        if (c[i] == '\n') {
+            cmd_buf[cmd_len] = 0;
+            if (cmd_buf[0] == 'C' && cmd_buf[1] == ' ') color_parse(cmd_buf + 2);
+            cmd_len = 0;
+        } else if (cmd_len < (int)sizeof cmd_buf - 1) cmd_buf[cmd_len++] = c[i];
+    }
+}
+
 static int replay(const char *dir, const char *name) {
     char path[4096];
     snprintf(path, sizeof path, "%s/%s/%s", dir, dev->key, name);
@@ -434,6 +489,7 @@ int main(int argc, char **argv) {
     const char *std = getenv("VGB_STD");
     if (std && !strcmp(std, "pal"))   { std_nib = 0x4; sc_force = 0; fprintf(stderr, "STD pal\n"); }
     if (std && !strcmp(std, "secam")) { std_nib = 0xc; sc_force = 1; fprintf(stderr, "STD secam\n"); }
+    if (getenv("VGB_COLOR")) { color_parse(getenv("VGB_COLOR")); col_pending = 0; }
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);           // images VBI brutes : pas de conversion de fin de ligne
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
@@ -569,7 +625,18 @@ int main(int argc, char **argv) {
         }
     }
     if (replay(dir, pv_path ? (nax ? "startav.seq" : "startv.seq") : "start.seq")) { fprintf(stderr, "ERR start\n"); stop_req = 1; rc = 3; }
-    else fprintf(stderr, "READY\n");
+    else {
+        for (int k = 0; k < 3; k++) col_base[k] = reg_read(0x420 + k);
+        if (col_base[0] < 0 || col_base[1] < 0 || col_base[2] < 0) col_base[0] = -1;
+        else {
+            fprintf(stderr, "COLOR %d %d %d\n", col_base[0], col_base[1], col_base[2]);
+            if (col_sat != 100 || col_bal || col_hue) color_apply();
+        }
+        fprintf(stderr, "READY\n");
+    }
+#ifndef _WIN32
+    { int fl = fcntl(0, F_GETFL); if (fl >= 0) fcntl(0, F_SETFL, fl | O_NONBLOCK); }
+#endif
 
     struct timespec t0, t;
     clock_gettime(CLOCK_MONOTONIC, &t0);
@@ -587,6 +654,11 @@ int main(int argc, char **argv) {
 #endif
         }
         if (duration > 0 && el >= duration) stop_req = 1;
+#ifndef _WIN32
+        { char c[256]; ssize_t got = read(0, c, sizeof c); if (got > 0) cmd_feed(c, (int)got); }
+#endif
+        if (col_pending) { col_pending = 0; color_apply(); }
+        if (std_pending) { int nib = std_pending; std_pending = 0; std_apply(nib); }
 #ifdef _WIN32
         // commande d'arrêt de l'application, ou application disparue (tube d'entrée fermé)
         {
@@ -594,9 +666,8 @@ int main(int argc, char **argv) {
             if (GetFileType(in) == FILE_TYPE_PIPE) {
                 if (!PeekNamedPipe(in, NULL, 0, NULL, &avail, NULL)) stop_req = 1;
                 else if (avail) {
-                    char c[64]; DWORD got = 0;
-                    if (ReadFile(in, c, avail < sizeof c ? avail : sizeof c, &got, NULL))
-                        for (DWORD i = 0; i < got; i++) if (c[i] == 'q') stop_req = 1;
+                    char c[256]; DWORD got = 0;
+                    if (ReadFile(in, c, avail < sizeof c ? avail : sizeof c, &got, NULL)) cmd_feed(c, (int)got);
                 }
             }
         }

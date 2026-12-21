@@ -36,7 +36,7 @@ const INPUTS = [{ v: 0, l: () => 'Composite' }, { v: 1, l: () => tr('S-Vidéo', 
 
 // ---------- État ----------
 const S = {
-  tab: pref('tab', 'source'), device: pref('device', 'vgb100'), input: pref('input', 0), std: pref('std', 'auto'),
+  tab: pref('tab', 'source'), device: pref('device', 'vgb100'), input: pref('input', 0), std: pref('std', 'auto'), color: pref('color', { sat: 100, bal: 0, hue: 0 }),
   outFolder: pref('outFolder', null), liveDecode: pref('liveDecode', true), preview: pref('preview', true),
   muted: pref('muted', false), gpu: pref('gpu', true), keepRaw: pref('keepRaw', true), makeSquash: pref('makeSquash', true),
   makeHTML: pref('makeHTML', true), charset: pref('charset', -1),
@@ -147,7 +147,7 @@ function startCapture() {
   const vbiPath = uniquePath(S.outFolder, name, '.vbi');
   const out = fs.createWriteStream(vbiPath);
   const shmPath = S.preview ? path.join(P.temp, `txt-direct-apercu-${process.pid}.shm`) : '';
-  const proc = spawn(capBin(), [seqDir(), String(S.input), '0', shmPath, S.device], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, VGB_STD: S.std } });
+  const proc = spawn(capBin(), [seqDir(), String(S.input), '0', shmPath, S.device], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, VGB_STD: S.std, VGB_COLOR: colorArg() } });
   Object.assign(S, { capturing: true, ready: false, stopping: false, proc, captureFile: vbiPath, captureStart: Date.now(), sourceStd: S.std === 'secam' ? 'SECAM' : 'PAL', frames: 0, usbErr: 0, vidErr: 0, bytes: 0, rate: 0, samples: [], shmPath });
   S.lastFrame = null;
   resetTeletext(new TeletextStore());
@@ -209,6 +209,12 @@ function helperSaid(line) {
     case 'STD':
       if (p[1] === 'secam') say('Norme SECAM choisie : image décodée en SECAM, filtre du télétexte actif.', 'SECAM standard selected: picture decoded as SECAM, teletext filter on.', 'Norma SECAM escolhida: imagem descodificada em SECAM, filtro do teletexto ativo.', 'Norma SECAM elegida: imagen decodificada en SECAM, filtro del teletexto activo.', 'SECAM-Norm gewählt: Bild in SECAM dekodiert, Videotextfilter aktiv.');
       else say('Norme PAL choisie : filtre SECAM du télétexte désactivé.', 'PAL standard selected: SECAM teletext filter disabled.', 'Norma PAL escolhida: filtro SECAM do teletexto desativado.', 'Norma PAL elegida: filtro SECAM del teletexto desactivado.', 'PAL-Norm gewählt: SECAM-Videotextfilter deaktiviert.');
+      break;
+    case 'VSTD':
+      S.sourceStd = p[1] === 'secam' ? 'SECAM' : 'PAL';
+      if (p[1] === 'secam') say('Image passée en décodage SECAM.', 'Picture switched to SECAM decoding.', 'Imagem passada para descodificação SECAM.', 'Imagen pasada a decodificación SECAM.', 'Bild auf SECAM-Dekodierung umgestellt.');
+      else say('Image repassée en décodage PAL.', 'Picture switched back to PAL decoding.', 'Imagem de volta à descodificação PAL.', 'Imagen de vuelta a la decodificación PAL.', 'Bild zurück auf PAL-Dekodierung.');
+      renderAll();
       break;
     case 'SECAM':
       if (S.std === 'auto') { S.sourceStd = p[1] === 'on' ? 'SECAM' : 'PAL'; renderAll(); }
@@ -595,6 +601,18 @@ function renderSource() {
     b.onclick = () => { S.std = v; setPref('std', v); renderAll(); };
     sb.appendChild(b);
   }
+  const c = S.color;
+  $('colSat').textContent = c.sat + ' %';
+  $('colBal').textContent = c.bal === 0 ? '0' : c.bal > 0 ? up(tr('Bleu', 'Blue', 'Azul', 'Azul', 'Blau')) + ' +' + c.bal : up(tr('Rouge', 'Red', 'Vermelho', 'Rojo', 'Rot')) + ' +' + -c.bal;
+  $('colHue').textContent = c.hue > 0 ? '+' + c.hue : String(c.hue);
+}
+function colorArg() { return `${S.color.sat} ${S.color.bal} ${S.color.hue}`; }
+function setColor(k, d, lo, hi) {
+  if (k === 'reset') S.color = { sat: 100, bal: 0, hue: 0 };
+  else S.color = { ...S.color, [k]: Math.max(lo, Math.min(hi, S.color[k] + d)) };
+  setPref('color', S.color);
+  if (S.proc) { try { S.proc.stdin.write(`C ${colorArg()}\n`); } catch (_) { /* module arrêté */ } }
+  renderAll();
 }
 function renderRec() {
   const b = $('rec');
@@ -773,3 +791,7 @@ window.addEventListener('message', async (e) => {
     if (S.tab === 'capture') $('decodeState').textContent = S.decoding ? tr(`Décodage en cours : ${S.store.packets} paquets.`, `Decoding: ${S.store.packets} packets.`, `A descodificar: ${S.store.packets} pacotes.`, `Decodificando: ${S.store.packets} paquetes.`, `Dekodierung: ${S.store.packets} Pakete.`) : '';
   }, 1000);
 })();
+
+for (const [id, k, d, lo, hi] of [['colSatM', 'sat', -10, 0, 200], ['colSatP', 'sat', 10, 0, 200], ['colBalM', 'bal', -5, -50, 50], ['colBalP', 'bal', 5, -50, 50], ['colHueM', 'hue', -4, -128, 127], ['colHueP', 'hue', 4, -128, 127]])
+  document.getElementById(id).onclick = () => setColor(k, d, lo, hi);
+document.getElementById('colReset').onclick = () => setColor('reset');

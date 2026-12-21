@@ -425,6 +425,18 @@ final class AppModel: ObservableObject {
     @Published var rate: Double = 0
     @Published var lowRateSeconds = 0
     private var captureProcess: Process?
+    private var captureInput: FileHandle?
+    /// Couleur de l'image : saturation (%), équilibre bleu/rouge (−50 … 50), teinte (−128 … 127)
+    @Published var colorSat = UserDefaults.standard.object(forKey: "colorSat") as? Int ?? 100 { didSet { colorChanged() } }
+    @Published var colorBal = UserDefaults.standard.integer(forKey: "colorBal") { didSet { colorChanged() } }
+    @Published var colorHue = UserDefaults.standard.integer(forKey: "colorHue") { didSet { colorChanged() } }
+    private var colorArg: String { "\(colorSat) \(colorBal) \(colorHue)" }
+    private func colorChanged() {
+        UserDefaults.standard.set(colorSat, forKey: "colorSat")
+        UserDefaults.standard.set(colorBal, forKey: "colorBal")
+        UserDefaults.standard.set(colorHue, forKey: "colorHue")
+        try? captureInput?.write(contentsOf: Data("C \(colorArg)\n".utf8))
+    }
     private var captureURL: URL?
     private var statsTimer: Timer?
     private var samples: [(Date, Int64)] = []
@@ -680,9 +692,12 @@ final class AppModel: ObservableObject {
         p.arguments = [seqDir.path, String(input.rawValue), String(secs), videoPreviewOn || ndiVideo ? previewPath : "", device.rawValue]
         var helperEnv = ProcessInfo.processInfo.environment
         helperEnv["VGB_STD"] = videoStd.rawValue
+        helperEnv["VGB_COLOR"] = colorArg
         p.environment = helperEnv
         p.standardOutput = fh
-        p.standardInput = FileHandle.nullDevice
+        let inPipe = Pipe()
+        p.standardInput = inPipe
+        captureInput = inPipe.fileHandleForWriting
         let errPipe = Pipe()
         p.standardError = errPipe
         let lineBuf = LineBuffer()
@@ -811,6 +826,11 @@ final class AppModel: ObservableObject {
             say(parts.dropFirst().joined(separator: " "), error: true)
         case "STD":
             if parts.count > 1 && parts[1] == "secam" { say(tr("Norme SECAM choisie : image décodée en SECAM, filtre du télétexte actif.", "SECAM standard selected: picture decoded as SECAM, teletext filter on.", "Norma SECAM escolhida: imagem descodificada em SECAM, filtro do teletexto ativo.", "Norma SECAM elegida: imagen decodificada en SECAM, filtro del teletexto activo.", "SECAM-Norm gewählt: Bild in SECAM dekodiert, Videotextfilter aktiv.")) } else { say(tr("Norme PAL choisie : filtre SECAM du télétexte désactivé.", "PAL standard selected: SECAM teletext filter disabled.", "Norma PAL escolhida: filtro SECAM do teletexto desativado.", "Norma PAL elegida: filtro SECAM del teletexto desactivado.", "PAL-Norm gewählt: SECAM-Videotextfilter deaktiviert.")) }
+        case "VSTD":
+            let secam = parts.count > 1 && parts[1] == "secam"
+            sourceStd = secam ? "SECAM" : "PAL"
+            say(secam ? tr("Image passée en décodage SECAM.", "Picture switched to SECAM decoding.", "Imagem passada para descodificação SECAM.", "Imagen pasada a decodificación SECAM.", "Bild auf SECAM-Dekodierung umgestellt.")
+                      : tr("Image repassée en décodage PAL.", "Picture switched back to PAL decoding.", "Imagem de volta à descodificação PAL.", "Imagen de vuelta a la decodificación PAL.", "Bild zurück auf PAL-Dekodierung."))
         case "SECAM":
             if videoStd == .auto { sourceStd = parts.count > 1 && parts[1] == "on" ? "SECAM" : "PAL" }
             if parts.count > 1 && parts[1] == "on" {
@@ -852,6 +872,7 @@ final class AppModel: ObservableObject {
         previewTimer?.invalidate(); previewTimer = nil
         vbiPreview = nil; previewFrame = 0
         isCapturing = false
+        captureInput = nil
         captureProcess = nil
         guard let url = captureURL else { return }
         let n = fileSize(url) / Int64(vbiFrameBytes)
