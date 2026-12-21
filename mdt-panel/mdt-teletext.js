@@ -132,7 +132,7 @@ class TTVersion {
 }
 
 class SubPage {
-  constructor() { this.seen = 0; this.nationalVotes = new Int32Array(8); this.header = new Votes(); this.versions = []; this.tx = new Map(); }
+  constructor() { this.seen = 0; this.transmissions = 0; this.real = false; this.nationalVotes = new Int32Array(8); this.header = new Votes(); this.versions = []; this.tx = new Map(); }
   get national() { let m = 0; for (let i = 1; i < 8; i++) if (this.nationalVotes[i] > this.nationalVotes[m]) m = i; return m; }
   get hasRows() { return this.tx.size > 0 || this.versions.some((v) => v.rowCount > 0); }
   /** Range la diffusion reçue dans la version qui lui ressemble, ou en ouvre une nouvelle si son texte diffère
@@ -186,7 +186,7 @@ class TeletextStore {
     this.status = new Votes(); this.dayVotes = new Map(); this.minuteVotes = new Map(); this.version = 0; this.packets = 0;
     this.serial = 0; this.openPages = new Set();
   }
-  closeSub(sp) { if (!sp.tx.size) return; sp.closeTransmission(++this.serial); this.openPages.delete(sp); }
+  closeSub(sp) { if (!sp.tx.size) return; sp.transmissions++; sp.closeTransmission(++this.serial); this.openPages.delete(sp); }
   /** Range les diffusions encore ouvertes, pour que l'affichage les prenne en compte. */
   flushOpen() { for (const sp of [...this.openPages]) this.closeSub(sp); }
   feed(buf) {
@@ -210,13 +210,13 @@ class TeletextStore {
       if (prev) this.closeSub(prev);
       if (h.includes(-1)) { this.current.delete(mag); return; }
       const units = h[0], tens = h[1];
-      let page = (mag << 8) | (tens << 4) | units;
+      let page = (mag << 8) | (tens << 4) | units, fallback = false;
       let sub = h[2] | ((h[3] & 7) << 4) | (h[4] << 8) | ((h[5] & 3) << 12);
       if (units === 0xF && tens === 0xF) {
         // en-tête « FF » : numéro repris du texte de l'en-tête s'il commence par le chiffre du magazine
         const fromText = this.pageFromHeaderText(p, o, mag);
         if (fromText == null) { this.current.delete(mag); return; }
-        page = fromText; sub = 0;
+        page = fromText; sub = 0; fallback = true;
       }
       let byPage = this.subpages.get(page);
       if (!byPage) { byPage = new Map(); this.subpages.set(page, byPage); }
@@ -224,6 +224,7 @@ class TeletextStore {
       if (!sp) { sp = new SubPage(); byPage.set(sub, sp); }
       this.closeSub(sp);
       sp.seen++;
+      if (!fallback) sp.real = true;
       const c = h[7];
       sp.nationalVotes[(((c >> 1) & 1) << 2) | (((c >> 2) & 1) << 1) | ((c >> 3) & 1)]++;
       sp.header.add(p.slice(o + 10, o + 42));
@@ -272,10 +273,13 @@ class TeletextStore {
     const out = [];
     for (const [page, subs] of this.subpages) {
       if (((page >> 4) & 0xF) > 9 || (page & 0xF) > 9) continue;     // pages hexadécimales : pas pour l'affichage
-      const good = [...subs].filter(([, s]) => s.seen >= this.minSeen && s.hasRows);
+      let good = [...subs].filter(([, s]) => s.transmissions >= this.minSeen && s.hasRows);
+      // en-têtes de remplissage rangés ici d'après leur texte (ex. « RTPtexto 100 ») : écartés dès que la page
+      // a été reçue avec son vrai numéro
+      if (good.some(([, s]) => s.real)) good = good.filter(([, s]) => s.real);
       if (!good.length) continue;
-      const top = Math.max(...good.map(([, s]) => s.seen));
-      out.push({ page, subs: good.filter(([, s]) => s.seen * 8 >= top).map(([k]) => k).sort((x, y) => x - y) });
+      const top = Math.max(...good.map(([, s]) => s.transmissions));
+      out.push({ page, subs: good.filter(([, s]) => s.transmissions * 8 >= top).map(([k]) => k).sort((x, y) => x - y) });
     }
     return out.sort((x, y) => x.page - y.page);
   }

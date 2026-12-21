@@ -190,6 +190,8 @@ final class TTVersion {
 final class TTSubPage {
     static let maxVersions = 8
     var seen = 0
+    var transmissions = 0      // diffusions reçues avec au moins une rangée
+    var real = false           // vu au moins une fois avec son vrai numéro (pas repris du texte de l'en-tête)
     var nationalVotes = [Int](repeating: 0, count: 8)
     let header = Votes()
     var versions: [TTVersion] = []
@@ -309,6 +311,7 @@ final class TeletextStore: @unchecked Sendable {
             guard !h.contains(-1) else { if let prev = current[mag] { close(prev) }; current[mag] = nil; return }
             let units = h[0], tens = h[1]
             var page = (mag << 8) | (tens << 4) | units
+            var fallback = false
             var sub = h[2] | ((h[3] & 7) << 4) | (h[4] << 8) | ((h[5] & 3) << 12)
             if units == 0xF && tens == 0xF {
                 // En-tête « FF » : normalement du remplissage. Sur certaines cassettes, le numéro de page
@@ -317,6 +320,7 @@ final class TeletextStore: @unchecked Sendable {
                 guard let fromText = pageFromHeaderText(p, o, mag: mag) else { if let prev = current[mag] { close(prev) }; current[mag] = nil; return }
                 page = fromText
                 sub = 0
+                fallback = true
             }
             var byPage = subpages[page] ?? [:]
             let sp: TTSubPage
@@ -328,6 +332,7 @@ final class TeletextStore: @unchecked Sendable {
             if let prev = current[mag] { close(prev) }
             close(sp)
             sp.seen += 1
+            if !fallback { sp.real = true }
             let c = h[7]   // C11 C12 C13 C14
             sp.nationalVotes[(((c >> 1) & 1) << 2) | (((c >> 2) & 1) << 1) | ((c >> 3) & 1)] += 1
             sp.header.add(p[(o + 10)..<(o + 42)])
@@ -346,6 +351,7 @@ final class TeletextStore: @unchecked Sendable {
     private func close(_ sp: TTSubPage) {
         guard !sp.tx.isEmpty else { return }
         serial += 1
+        sp.transmissions += 1
         sp.closeTransmission(serial: serial)
         openPages[ObjectIdentifier(sp)] = nil
     }
@@ -400,9 +406,12 @@ final class TeletextStore: @unchecked Sendable {
         for (page, subs) in subpages {
             // les pages aux numéros hexadécimaux (A–F) ne sont pas destinées à l'affichage
             guard (page >> 4) & 0xF <= 9, page & 0xF <= 9 else { continue }
-            let good = subs.filter { $0.value.seen >= minSeen && $0.value.hasRows }
-            guard let top = good.values.map(\.seen).max() else { continue }
-            let keep = good.filter { $0.value.seen * 8 >= top }.keys.sorted()
+            var good = subs.filter { $0.value.transmissions >= minSeen && $0.value.hasRows }
+            // en-têtes de remplissage rangés ici d'après leur texte (ex. « RTPtexto 100 ») : écartés
+            // dès que la page a été reçue avec son vrai numéro
+            if good.values.contains(where: \.real) { good = good.filter { $0.value.real } }
+            guard let top = good.values.map(\.transmissions).max() else { continue }
+            let keep = good.filter { $0.value.transmissions * 8 >= top }.keys.sorted()
             out.append(TTPageInfo(page: page, subs: keep))
         }
         return out.sorted { $0.page < $1.page }
