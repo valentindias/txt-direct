@@ -86,7 +86,16 @@ static long long vframes = 0, vok = 0, verr = 0, vhalts = 0, vbytes = 0, abytes 
 static unsigned char vcur[1440];
 static struct libusb_transfer *vidle[NVX];
 static int nvidle = 0;
+static long long vstat[8];              // erreurs vidéo par statut libusb
 static volatile int vhalt = 0;
+
+// Transferts confiés à libusb et pas encore rendus : à l'arrêt, on ne libère rien avant leur retour.
+static int inflight = 0;
+static int submit(struct libusb_transfer *t) {
+    int r = libusb_submit_transfer(t);
+    if (r == 0) inflight++;
+    return r;
+}
 
 static unsigned char clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
@@ -147,6 +156,7 @@ static void publish_frame(void) {
 }
 
 static void LIBUSB_CALL on_atransfer(struct libusb_transfer *t) {
+    inflight--;
     if (t->status == LIBUSB_TRANSFER_CANCELLED) return;
     if (t->status == LIBUSB_TRANSFER_NO_DEVICE) { unplugged = 1; stop_req = 1; return; }
     if (t->status == LIBUSB_TRANSFER_COMPLETED && shm) {
@@ -168,7 +178,7 @@ static void LIBUSB_CALL on_atransfer(struct libusb_transfer *t) {
             abytes += n;
         }
     } else if (t->status != LIBUSB_TRANSFER_COMPLETED) { if (!aerr) fprintf(stderr, "WARN audio statut %d\n", t->status); aerr++; }
-    if (!stop_req && libusb_submit_transfer(t) < 0) aerr++;
+    if (!stop_req && submit(t) < 0) aerr++;
 }
 
 static void vfeed(const unsigned char *p, int n) {
@@ -195,14 +205,43 @@ static void vfeed(const unsigned char *p, int n) {
 }
 
 static void LIBUSB_CALL on_vtransfer(struct libusb_transfer *t) {
-    if (t->status == LIBUSB_TRANSFER_CANCELLED) return;
+    inflight--;
+    if (t->status == LIBUSB_TRANSFER_CANCELLED) { if (!stop_req) vidle[nvidle++] = t; return; }
     if (t->status == LIBUSB_TRANSFER_NO_DEVICE) { unplugged = 1; stop_req = 1; return; }
     if (t->status == LIBUSB_TRANSFER_COMPLETED) { vok++; vbytes += t->actual_length; if (t->actual_length) vfeed(t->buffer, t->actual_length); }
-    else { verr++; if (t->status == LIBUSB_TRANSFER_STALL) vhalt = 1; }
+    else { verr++; vstat[t->status & 7]++; if (t->status == LIBUSB_TRANSFER_STALL && !vhalt) vhalt = 1; }
     // Canal bloqué : le transfert attend ; la boucle principale débloque puis relance tout.
     if (vhalt || stop_req) { vidle[nvidle++] = t; return; }
-    if (libusb_submit_transfer(t) < 0) { verr++; vidle[nvidle++] = t; vhalt = 1; }
+    if (submit(t) < 0) { verr++; vidle[nvidle++] = t; vhalt = 1; }
 }
+
+// Windows : sans RAW_IO, WinUSB n'envoie les lectures au contrôleur qu'une par une ; les trous entre
+// deux transferts peuvent faire déborder la mémoire du boîtier. À rappeler après chaque changement
+// d'alternative (qui remet les réglages du canal à zéro). VGB_RAWIO=0 : désactivé (comparaison).
+static void raw_io(int ep, int size, const char *name) {
+#ifdef _WIN32
+    const char *e = getenv("VGB_RAWIO");
+    if (e && !strcmp(e, "0")) { fprintf(stderr, "INFO RAW_IO %s : désactivé\n", name); return; }
+    int sup = libusb_endpoint_supports_raw_io(h, ep);
+    int max = sup == 1 ? libusb_get_max_raw_io_transfer_size(h, ep) : 0;
+    int r = sup == 1 && max >= size ? libusb_endpoint_set_raw_io(h, ep, 1) : LIBUSB_ERROR_NOT_SUPPORTED;
+    fprintf(stderr, "INFO RAW_IO %s : %s (pris en charge %d, max %d, transfert %d)\n", name, r == 0 ? "actif" : libusb_error_name(r), sup, max, size);
+#else
+    (void)ep; (void)size; (void)name;
+#endif
+}
+
+#ifdef _WIN32
+// Registre 0x18 de la puce : flux actifs (0x04 son, 0x08 vidéo, 0x10 VBI). Avec WinUSB,
+// libusb_reset_device ne réinitialise pas le boîtier : sans coupure explicite, il reste bloqué
+// d'une capture à l'autre.
+static int stream_bits(int mask, int on) {
+    unsigned char b[4];
+    if (libusb_control_transfer(h, 0xc0, 13, 0x0f, 0x18, b, 4, 1000) != 4) return -1;
+    b[0] = (unsigned char)(on ? b[0] | mask : b[0] & ~mask);
+    return libusb_control_transfer(h, 0x40, 12, 0x0f, 0x18, b, 4, 1000) == 4 ? 0 : -1;
+}
+#endif
 
 static void on_signal(int s) { (void)s; stop_req = 1; }
 
@@ -277,6 +316,7 @@ static void feed(const unsigned char *p, int n) {
 
 // ---------- USB ----------
 static void LIBUSB_CALL on_transfer(struct libusb_transfer *t) {
+    inflight--;
     switch (t->status) {
     case LIBUSB_TRANSFER_COMPLETED:
         nok++;
@@ -296,7 +336,7 @@ static void LIBUSB_CALL on_transfer(struct libusb_transfer *t) {
         if (!nstall && !nerr) fprintf(stderr, "WARN VBI : %s\n", xfer_status(t->status));
         nerr++;
     }
-    if (!stop_req && libusb_submit_transfer(t) < 0) nerr++;
+    if (!stop_req && submit(t) < 0) nerr++;
 }
 
 // Rejoue un fichier .seq : enregistrements de 15 octets
@@ -568,6 +608,10 @@ int main(int argc, char **argv) {
         claimed++;
     }
 
+#ifdef _WIN32
+    if (stream_bits(0x1c, 0)) fprintf(stderr, "WARN arrêt du flux précédent refusé\n");
+#endif
+
     int rc = 0;
     char inname[32];
     snprintf(inname, sizeof inname, "input%d.seq", input);
@@ -588,18 +632,26 @@ int main(int argc, char **argv) {
     if (pv_path && shm_open_file() < 0) { fprintf(stderr, "WARN aperçu indisponible\n"); pv_path = NULL; }
     if (pv_path) {
         libusb_set_interface_alt_setting(h, IF_VID, 0);      // alt 0 = transfert « bulk » de la vidéo
+#ifdef _WIN32
+        libusb_clear_halt(h, EP_VID);
+#endif
+        raw_io(EP_VID, VXSIZE, "vidéo");
         for (; nvx < NVX; nvx++) {
             vx[nvx] = libusb_alloc_transfer(0);
             libusb_fill_bulk_transfer(vx[nvx], h, EP_VID, malloc(VXSIZE), VXSIZE, on_vtransfer, NULL, 0);
-            if (libusb_submit_transfer(vx[nvx]) < 0) verr++;
+            if (submit(vx[nvx]) < 0) verr++;
         }
     }
     libusb_set_interface_alt_setting(h, IF_VBI, 0);           // alt 0 = entrée VBI 0x85 (bulk)
+#ifdef _WIN32
+    libusb_clear_halt(h, EP_VBI);
+#endif
+    raw_io(EP_VBI, XSIZE, "VBI");
     struct libusb_transfer *xf[NXFER];
     for (int i = 0; i < NXFER; i++) {
         xf[i] = libusb_alloc_transfer(0);
         libusb_fill_bulk_transfer(xf[i], h, EP_VBI, malloc(XSIZE), XSIZE, on_transfer, NULL, 0);
-        int r = libusb_submit_transfer(xf[i]);
+        int r = submit(xf[i]);
         if (r < 0) { if (!nerr) fprintf(stderr, "WARN VBI : %s\n", libusb_error_name(r)); nerr++; }
     }
     struct libusb_transfer *ax[NAX];
@@ -620,7 +672,7 @@ int main(int argc, char **argv) {
             ax[nax] = libusb_alloc_transfer(AXPKTS);
             libusb_fill_iso_transfer(ax[nax], h, EP_AUD, malloc(mps * AXPKTS), mps * AXPKTS, AXPKTS, on_atransfer, NULL, 0);
             libusb_set_iso_packet_lengths(ax[nax], mps);
-            int r = libusb_submit_transfer(ax[nax]);
+            int r = submit(ax[nax]);
             if (r < 0) { aerr++; if (nax == 0) fprintf(stderr, "WARN audio : %s (mps %d)\n", libusb_error_name(r), mps); }
         }
     }
@@ -672,24 +724,53 @@ int main(int argc, char **argv) {
             }
         }
 #endif
+#ifdef _WIN32
+        // Vidéo bloquée : récupère tous les transferts, coupe le flux, débloque, puis repart.
+        if (vhalt && !stop_req) {
+            if (vhalt == 1) { vhalt = 2; for (int i = 0; i < nvx; i++) libusb_cancel_transfer(vx[i]); }
+            if (nvidle == nvx) {
+                vhalts++;
+                stream_bits(0x08, 0);
+                libusb_clear_halt(h, EP_VID);
+                vsync = vcode = vpos = vlines = vprev = 0;
+                vhalt = 0;
+                int n = nvidle; nvidle = 0;
+                for (int i = 0; i < n; i++) if (submit(vidle[i]) < 0) { verr++; vidle[nvidle++] = vidle[i]; }
+                if (nvidle) vhalt = 1;
+                stream_bits(0x08, 1);
+            }
+        }
+#else
         if (vhalt && !stop_req) {
             vhalt = 0; vhalts++;
             libusb_clear_halt(h, EP_VID);
             int n = nvidle; nvidle = 0;
-            for (int i = 0; i < n; i++) if (libusb_submit_transfer(vidle[i]) < 0) { verr++; vidle[nvidle++] = vidle[i]; }
+            for (int i = 0; i < n; i++) if (submit(vidle[i]) < 0) { verr++; vidle[nvidle++] = vidle[i]; }
         }
+#endif
     }
 
     // Arrêt : annule les transferts, attend leur retour, coupe le flux.
     for (int i = 0; i < NXFER; i++) libusb_cancel_transfer(xf[i]);
     for (int i = 0; i < nvx; i++) libusb_cancel_transfer(vx[i]);
     for (int i = 0; i < nax; i++) libusb_cancel_transfer(ax[i]);
-    for (int k = 0; k < 10; k++) { struct timeval tv = {0, 50000}; libusb_handle_events_timeout(NULL, &tv); }
+    {
+        struct timespec c0, c; clock_gettime(CLOCK_MONOTONIC, &c0);
+        do {
+            struct timeval tv = {0, 50000};
+            libusb_handle_events_timeout(NULL, &tv);
+            clock_gettime(CLOCK_MONOTONIC, &c);
+        } while (inflight > 0 && c.tv_sec - c0.tv_sec < 3);
+        if (inflight > 0) fprintf(stderr, "WARN %d transferts non rendus à l'arrêt\n", inflight);
+    }
+#ifdef _WIN32
+    if (!unplugged) stream_bits(0x1c, 0);
+#endif
     if (!unplugged) libusb_set_interface_alt_setting(h, IF_VBI, 0);
     if (!unplugged && nax) libusb_set_interface_alt_setting(h, IF_AUD, 0);
-    for (int i = 0; i < NXFER; i++) { free(xf[i]->buffer); libusb_free_transfer(xf[i]); }
-    for (int i = 0; i < nvx; i++) { free(vx[i]->buffer); libusb_free_transfer(vx[i]); }
-    for (int i = 0; i < nax; i++) { free(ax[i]->buffer); libusb_free_transfer(ax[i]); }
+    if (!inflight) for (int i = 0; i < NXFER; i++) { free(xf[i]->buffer); libusb_free_transfer(xf[i]); }
+    if (!inflight) for (int i = 0; i < nvx; i++) { free(vx[i]->buffer); libusb_free_transfer(vx[i]); }
+    if (!inflight) for (int i = 0; i < nax; i++) { free(ax[i]->buffer); libusb_free_transfer(ax[i]); }
 #ifdef _WIN32
     if (shm) { hdr->magic = 0; UnmapViewOfFile(shm); shm = NULL; }
     if (shm_map) CloseHandle(shm_map);
@@ -715,6 +796,8 @@ int main(int argc, char **argv) {
                 nok, nerr, nstall, vbi_bytes, nframes, o ? codes : " aucun");
         fprintf(stderr, "INFO bilan vidéo : %lld images, %lld erreurs, %lld reprises ; son : %lld octets, %lld erreurs\n",
                 vframes, verr, vhalts, abytes, aerr);
+        fprintf(stderr, "INFO bilan vidéo détail : %lld octets ; erreur %lld, délai %lld, stall %lld, débordement %lld\n",
+                vbytes, vstat[1], vstat[2], vstat[4], vstat[6]);
     }
     fprintf(stderr, "END %lld\n", nframes);
 
