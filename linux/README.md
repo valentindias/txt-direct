@@ -38,3 +38,4 @@ Prérequis (dans `deps/`, hors dépôt) :
 - interface : s'ouvre et s'affiche correctement (Xvfb).
 - Sous Rosetta, le décodage à plusieurs processus se bloque ; le même code en ARM natif fonctionne
   (fork comme spawn). À confirmer sur un vrai PC x64.
+- 2.1.1 : seulement construite (aucune exécution sous Linux, aucun essai avec un vrai boîtier).

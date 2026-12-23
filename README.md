@@ -1,10 +1,11 @@
 # TXT-DIRECT
 
-Application macOS de **capture du télétexte** à partir d'une source vidéo analogique (magnétoscope VHS…),
+Application de **capture du télétexte** (Mac, Windows, Linux ; ce document décrit surtout la version Mac) à partir d'une source vidéo analogique (magnétoscope VHS…),
 avec le boîtier USB **August VGB100**. Elle enregistre les lignes VBI, décode le télétexte en direct sur la
 puce graphique du Mac et l'affiche comme sur un téléviseur, avec un aperçu vidéo et son en temps réel.
 
-- **Application** : `~/Applications/TXT-DIRECT.app` (≈ 120 Mo, autonome)
+- **Version actuelle** : 2.1.1 ([télécharger](https://github.com/valentindias/txt-direct/releases/latest))
+- **Application** : `~/Applications/TXT-DIRECT.app` (≈ 165 Mo, autonome)
 - **Sources** : `~/vm/vgb100/` (ce dossier)
 - **Captures** : `~/Movies/Teletexte/` par défaut
 - Mac mini Apple Silicon, macOS, aucune machine virtuelle ni pilote système
@@ -26,16 +27,17 @@ puce graphique du Mac et l'affiche comme sur un téléviseur, avec un aperçu vi
 | Au-dessus des écrans | Bouton ENREGISTRER / ARRÊTER, état (● REC + durée, initialisation…) |
 | Écran gauche | **VIDÉO** : aperçu en direct 25 images/s + bouton 🔊 SON ; dessous, la bande du signal VBI |
 | Écran droit | **TÉLÉTEXTE** : chaîne, date de diffusion, DIRECT, sous-page ; touches Fastext, ?RÉVÉLER, ACCENTS |
-| Onglets (⌘1 à ⌘5) | 1 SOURCE · 2 CAPTURE · 3 TÉLÉTEXTE · 4 JOURNAL · 5 PARAMÈTRES |
+| Onglets | 1 SOURCE · 2 CAPTURE · 3 TÉLÉTEXTE · 4 JOURNAL · 5 PARAMÈTRES · 6 MDT |
 | Barre du bas | ENTRÉE · DURÉE · IMAGES VBI · DÉBIT · TAILLE · ERR. USB · ERR. VIDÉO |
 
 ### Onglets
 
-- **1 Source** : choix du boîtier (liste prévue pour en accueillir d'autres) et de l'entrée (Composite / S-Vidéo), état PRÊT / ABSENT / BLOQUÉ.
+- **1 Source** : choix du boîtier (liste prévue pour en accueillir d'autres) et de l'entrée (Composite / S-Vidéo), état PRÊT / ABSENT / BLOQUÉ ; norme AUTO / PAL / SECAM ; couleur de l'image (saturation, équilibre bleu / rouge, teinte).
 - **2 Capture** : nom, dossier, durée (jusqu'à l'arrêt ou fixe), décodage en direct, **arrêt automatique** sans télétexte depuis N minutes (fin de cassette), aperçu vidéo et son.
 - **3 Télétexte** : fichier .vbi, Ouvrir / Extraire / Annuler, Finder / Web, **index des pages** (chiffre jaune = nombre de sous-pages).
 - **4 Journal** : historique, traduit dans la langue choisie (même les messages déjà affichés).
-- **5 Paramètres** : langue (FR / EN / PT), fichiers produits, page de départ, accents par défaut, défilement des sous-pages, sorties NDI (« TXT-DIRECT Video » 720×576 25 i/s + son, « TXT-DIRECT Teletext » 1440×1080, fond transparent possible).
+- **5 Paramètres** : langue (FR / EN / PT / ES / DE), fichiers produits, page de départ, accents par défaut, défilement des sous-pages, sorties NDI (« TXT-DIRECT Video » 720×576 25 i/s + son, « TXT-DIRECT Teletext » 1440×1080, fond transparent possible).
+- **6 MDT** : envoi des captures à la Machine du Temps, après connexion avec un compte contributeur.
 
 ### Clavier (écran télétexte)
 
@@ -145,6 +147,12 @@ bRequest, wValue, wIndex, wLength, délai µs, longueur des données) suivis des
 - **Blocages vidéo** (« stall ») avec de petits tampons : 64 × 60 Ko et un déblocage (`clear_halt`) fait hors des fonctions de rappel règlent le problème.
 - `libusb_get_max_iso_packet_size` renvoie la taille de l'alt 0 (512) : il faut lire celle de l'alt 1 (28) dans le descripteur.
 - Les 4 commandes de démarrage doivent partir **après** la soumission des transferts.
+- **Windows : `libusb_reset_device` ne réinitialise pas le boîtier avec WinUSB** (il vide seulement les canaux). Un boîtier
+  bloqué le restait d'une capture à l'autre. Le module coupe donc les flux avant et après chaque capture
+  (registre `0x18`, bits `0x04` son, `0x08` vidéo, `0x10` VBI), puis fait un `clear_halt`.
+- **Windows : RAW_IO nécessaire** sur les canaux vidéo et VBI (`libusb_endpoint_set_raw_io`, après le choix de l'alternative),
+  sinon la vidéo finit par se bloquer. Seul, sur un boîtier déjà bloqué, il ne suffit pas.
+- **Arrêt** : attendre le retour de tous les transferts avant de libérer leur mémoire (la 2.1.0 plantait sous Windows, code `0xC0000005`).
 
 ---
 
@@ -181,13 +189,19 @@ bRequest, wValue, wIndex, wLength, délai µs, longueur des données) suivis des
 | 7 | Aperçu vidéo, puis **vidéo 25 i/s + son en temps réel** |
 | 8 | Renommée **TXT-DIRECT**, paramètres, arrêt automatique, application autonome |
 | 9 | VM et QEMU supprimés (≈ 4,4 Go libérés) |
+| 2.0.x | Versions Windows et Linux, export HTML réécrit, filtre SECAM du télétexte, ES / DE |
+| 2.1.0 | Onglet MDT, norme AUTO / PAL / SECAM, couleur de l'image, vote télétexte pondéré |
+| 2.1.1 | Windows : erreurs vidéo sans fin et plantage à l'arrêt corrigés |
 
 ## Boîtiers pris en charge
 
 | Boîtier | USB | Puce | État |
 |---|---|---|---|
 | August VGB100 (Geniatech OTG102) | 1f4d:0102 | Conexant CX23102 | testé (séquences relevées sur le matériel) |
-| Hauppauge WinTV USB-Live 2 | 2040:c200 | Conexant CX23102 | **non testé** : dérivé du pilote Linux |
+| Hauppauge WinTV USB-Live 2 | 2040:c200 | Conexant CX23102 | dérivé du pilote Linux ; fonctionne sous Windows avec la 2.1.0 (retour d'un testeur), 2.1.1 non testée |
+
+**EasyCap** : aucune n'est prise en charge. Sous ce nom se cachent plusieurs puces ; parmi les pilotes Linux consultés
+(em28xx, stk1160, usbtv), seul em28xx (EM2860) donne le VBI brut, à 720 points par ligne. Il faudrait un autre module de capture.
 
 `vgbcapture <seq> <entrée> <durée> <aperçu> <boîtier>` ouvre le boîtier demandé (ou le premier trouvé), repère
 ses interfaces par leurs points d'accès (son 0x83, vidéo 0x84, VBI 0x85, HANC 0x86) et traduit les numéros
