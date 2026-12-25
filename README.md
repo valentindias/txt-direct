@@ -4,7 +4,7 @@ Application de **capture du télétexte** (Mac, Windows, Linux ; ce document dé
 avec le boîtier USB **August VGB100**. Elle enregistre les lignes VBI, décode le télétexte en direct sur la
 puce graphique du Mac et l'affiche comme sur un téléviseur, avec un aperçu vidéo et son en temps réel.
 
-- **Version actuelle** : 2.1.1 ([télécharger](https://github.com/valentindias/txt-direct/releases/latest))
+- **Version actuelle** : 2.1.2 ([télécharger](https://github.com/valentindias/txt-direct/releases/latest))
 - **Application** : `~/Applications/TXT-DIRECT.app` (≈ 165 Mo, autonome)
 - **Sources** : `~/vm/vgb100/` (ce dossier)
 - **Captures** : `~/Movies/Teletexte/` par défaut
@@ -192,6 +192,7 @@ bRequest, wValue, wIndex, wLength, délai µs, longueur des données) suivis des
 | 2.0.x | Versions Windows et Linux, export HTML réécrit, filtre SECAM du télétexte, ES / DE |
 | 2.1.0 | Onglet MDT, norme AUTO / PAL / SECAM, couleur de l'image, vote télétexte pondéré |
 | 2.1.1 | Windows : erreurs vidéo sans fin et plantage à l'arrêt corrigés |
+| 2.1.2 | Décodeur : lignes télétexte rejetées à tort quand la synchro commence au tout premier échantillon (marge `line_pad`) |
 
 ## Boîtiers pris en charge
 
