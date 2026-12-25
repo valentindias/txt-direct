@@ -228,6 +228,8 @@ ADC_INPUT_CH2 (AFE 0x60, reg 0x48) bits [5:4] = 0 ; alt vidéo 3 + VANC 1 régl�
 | `teletext-web/` | Rendu « téléviseur » des pages HTML (police Bedstead, CC0) |
 | `vendor/teletext/` | vhs-teletext (Alistair Buxton, GPL-3.0, github.com/ali1234/vhs-teletext) **modifié** : profil `cx231xx`, marge de rééchantillonnage, `field_range` élargi |
 
+Pour reprendre le travail sur un autre Mac : voir `REPRISE.md` (`./setup-decoder.sh` recrée `tt-venv/`).
+
 Non suivis (reconstruits) : `tt-venv/` (Python 3.13 + numpy<2, scipy, pyopencl, click, tqdm, pyzmq, watchdog, puis
 `vendor/teletext` copié dans son site-packages), `python-standalone/` (python-build-standalone 3.13 arm64),
 `windows/deps/` (libusb Windows, Python 3.12 Windows, wheels), sorties de compilation, captures `.vbi`/`.t42`
