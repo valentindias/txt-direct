@@ -17,6 +17,7 @@ class Config(object):
     field_range: range
 
     extra_roll: int = 0
+    line_pad: int = 0   # black samples added before the line (run-in already started at sample 0)
     sample_rate_adjust: float = 0
 
     # Clock run-in and framing code. These bits are set at the start of every teletext packet.
@@ -93,7 +94,8 @@ class Config(object):
         'cx231xx': { # August VGB100 / Geniatech OTG102 raw VBI: PAL lines 6-23 + 318-335
             'sample_rate': 27000000.0,
             'line_length': 1440,
-            'line_start_range': (0, 60),
+            'line_start_range': (8, 92),
+            'line_pad': 32,
             'dtype': np.uint8,
             'field_lines': 18,
             'field_range': range(0, 18),
@@ -125,16 +127,18 @@ class Config(object):
         # width of a bit in samples (float)
         self.bit_width = self.sample_rate / self.teletext_bitrate
 
+        padded_length = self.line_length + self.line_pad
+
         results = []
         for pad in range(500):
-            r = (self.line_length+pad) * 8 / self.bit_width
+            r = (padded_length+pad) * 8 / self.bit_width
             rs = round(r)
             err = abs(r - rs)
             results.append((err, pad, rs))
 
         # resample params
         self.resample_pad, self.resample_tgt = min(results)[1:]
-        self.resample_size = math.ceil(self.line_length * 8 / self.bit_width)
+        self.resample_size = math.ceil(padded_length * 8 / self.bit_width)
 
         # region of the original line where the CRI begins, in samples
         self.start_slice = slice(

@@ -78,7 +78,13 @@ class Line(object):
         self._original /= 256 ** (np.dtype(self.config.dtype).itemsize-1)
         self._original_bytes = data
 
-        resample_tmp = np.pad(self._original, (0, self.config.resample_pad), 'constant', constant_values=(0,0))
+        padded = self._original
+        if self.config.line_pad:
+            # Some boxes start sampling after the clock run-in has begun: without a black margin the
+            # line looks like noise to find_start() and is rejected.
+            padded = np.pad(padded, (self.config.line_pad, 0), 'constant', constant_values=(np.percentile(padded, 5), 0))
+
+        resample_tmp = np.pad(padded, (0, self.config.resample_pad), 'constant', constant_values=(0,0))
 
         self._resampled = np.pad(resample(resample_tmp, self.config.resample_tgt)[:self.config.resample_size], (0, 512), 'edge')
 
