@@ -241,6 +241,18 @@ final class ChildRegistry: @unchecked Sendable {
     }
 }
 
+/// Façons de décoder : ligne entière (précis), puis l'ancien décodeur en secours
+enum DecodeMode {
+    case precise, gpu, cpu
+    var arguments: [String] {
+        switch self {
+        case .precise: return ["-M", "viterbi"]
+        case .gpu: return ["-O"]
+        case .cpu: return ["-C"]
+        }
+    }
+}
+
 /// Décodage des lignes VBI en paquets télétexte par vhs-teletext, sur le Mac.
 /// Le fichier .vbi est lu au fur et à mesure (pendant la capture, il grossit encore) et envoyé au
 /// décodeur ; les paquets produits vont dans le .t42 et dans la reconstitution des pages en direct.
@@ -270,7 +282,7 @@ final class DecoderJob: @unchecked Sendable {
     }
 
     /// Bloquant. Renvoie nil si tout s'est bien passé, sinon un message d'erreur.
-    func run(gpu: Bool) -> String? {
+    func run(mode: DecodeMode) -> String? {
         FileManager.default.createFile(atPath: t42.path, contents: nil)
         guard let out = try? FileHandle(forWritingTo: t42), let src = try? FileHandle(forReadingFrom: vbi) else {
             return tr("impossible d'ouvrir les fichiers", "cannot open the files", "impossível abrir os ficheiros", "no se pueden abrir los archivos", "Dateien können nicht geöffnet werden")
@@ -278,7 +290,7 @@ final class DecoderJob: @unchecked Sendable {
         defer { try? out.close(); try? src.close() }
         let p = Process()
         p.executableURL = ttBin
-        p.arguments = ["deconvolve", "-c", "cx231xx", gpu ? "-O" : "-C", "-t", "8", "--no-progress", "-"]
+        p.arguments = ["deconvolve", "-c", "cx231xx"] + mode.arguments + ["-t", "8", "--no-progress", "-"]
         p.currentDirectoryURL = resDir
         p.environment = toolEnvironment
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
@@ -979,7 +991,7 @@ final class AppModel: ObservableObject {
         decodeSamples = []
         packets = 0; htmlDir = nil
         decodePhase = live ? tr("Décodage en direct pendant la capture…", "Live decoding during capture…", "Descodificação em direto durante a captura…", "Decodificación en directo durante la captura…", "Live-Dekodierung während der Aufnahme…") : tr("Décodage des lignes VBI…", "Decoding VBI lines…", "A descodificar as linhas VBI…", "Decodificando las líneas VBI…", "VBI-Zeilen werden dekodiert…")
-        say(live ? tr("Décodage du télétexte en direct (puce graphique du Mac).", "Live teletext decoding (Mac GPU).", "Descodificação do teletexto em direto (GPU do Mac).", "Decodificación del teletexto en directo (GPU del Mac).", "Live-Dekodierung des Videotexts (GPU des Mac).")
+        say(live ? tr("Décodage du télétexte en direct.", "Live teletext decoding.", "Descodificação do teletexto em direto.", "Decodificación del teletexto en directo.", "Live-Dekodierung des Videotexts.")
                  : tr("Extraction du télétexte de \(vbi.lastPathComponent).", "Extracting teletext from \(vbi.lastPathComponent).", "A extrair o teletexto de \(vbi.lastPathComponent).", "Extrayendo el teletexto de \(vbi.lastPathComponent).", "Videotext wird aus \(vbi.lastPathComponent) extrahiert."))
         decodeTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.updateDecodeStats() }
@@ -987,13 +999,20 @@ final class AppModel: ObservableObject {
         let started = Date()
 
         Task.detached {
-            var err = job.run(gpu: true)
+            var err = job.run(mode: .precise)
+            if err != nil, !job.cancelled, fileSize(p.t42) == 0 {
+                let first = err ?? ""
+                await MainActor.run {
+                    self.say(tr("Décodage précis indisponible (\(first)) — ancien décodeur utilisé.", "Precise decoding unavailable (\(first)) — using the previous decoder.", "Descodificação precisa indisponível (\(first)) — a usar o descodificador anterior.", "Decodificación precisa no disponible (\(first)) — se usa el decodificador anterior.", "Präzise Dekodierung nicht verfügbar (\(first)) — bisheriger Decoder wird verwendet."), error: true)
+                }
+                err = job.run(mode: .gpu)
+            }
             if err != nil, !job.cancelled, fileSize(p.t42) == 0 {
                 let first = err ?? ""
                 await MainActor.run {
                     self.say(tr("Puce graphique indisponible (\(first)) — décodage sur le processeur, plus lent.", "GPU unavailable (\(first)) — decoding on the CPU, slower.", "GPU indisponível (\(first)) — descodificação no processador, mais lenta.", "GPU no disponible (\(first)) — decodificación en el procesador, más lenta.", "GPU nicht verfügbar (\(first)) — Dekodierung auf dem Prozessor, langsamer."), error: true)
                 }
-                err = job.run(gpu: false)
+                err = job.run(mode: .cpu)
             }
             if job.cancelled {
                 await MainActor.run { self.decodeFinished(nil) }

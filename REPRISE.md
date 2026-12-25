@@ -1,6 +1,8 @@
 # Point de reprise — 25 décembre 2026
 
 Version publiée : **2.1.2** (Mac, Windows, Linux). `main` est à jour, rien en attente.
+Les fichiers de la 2.1.2 ont été remplacés le 25 décembre au soir, sans changer de numéro : la nouvelle version se
+reconnaît à la case « Décodage précis du télétexte » (onglet 5, Windows et Linux).
 
 ## Reprendre sur un autre Mac
 ```sh
@@ -21,10 +23,18 @@ Selon l'installation, la salve de synchronisation peut être déjà commencée a
 (paquets parasites `2f02`). Remède : `line_pad` = 32 échantillons noirs avant la ligne et `line_start_range` (8, 92)
 dans `vbi/config.py`. Même extrait réel de 400 images : 2 280 → 10 545 paquets.
 
+## Lettres fausses : décodage précis (2.1.2 remplacée)
+L'ancien décodeur compare chaque caractère à des modèles appris sur un autre magnétoscope et une autre carte : il
+confondait toujours les mêmes lettres (« e » lu « j », « s » lu « u »). `vbi/viterbi.py` cherche la suite de bits la plus
+probable sur la ligne entière (Viterbi, parité et Hamming), avec une réponse du signal apprise pendant le décodage.
+- Commande : `deconvolve -c cx231xx -M viterbi`. Sans carte graphique. Les apps l'utilisent d'office et reviennent à
+  l'ancien décodeur (`-O`, puis `-C`) s'il ne démarre pas.
+- Caractères faux dans les en-têtes : RTBF 9,6 → 0,25 % ; TV1 3,0 → 1,0 % ; ZDF 14,9 → 2,5 %.
+- À plusieurs processus, le résultat varie très légèrement d'un découpage à l'autre (chaque processus apprend de son côté).
+- Lignes de mire écartées par l'absence de salve de synchronisation (`has_runin`).
+
 ## À faire
-1. **Lettres encore fausses**, toujours les mêmes : « e » lu « j », « s » lu « u » ou « w » (« wam » pour « sam »).
-   Déjà essayé sans gain net : décalage `extra_roll` de -6 à +6, modèle `betamax`, mode `slice`.
-   À étudier sur de vrais `.vbi`. Mesure : `tt-venv/bin/python tools/analyse_t42.py capture.t42`.
+1. Essayer le décodage précis en capture réelle et sur un `.vbi` d'un autre testeur ; il reste des fautes sur les lignes faibles.
 2. Essais manquants pour la 2.1.2 : USB-Live 2, Linux avec un vrai boîtier, capture dans l'app Mac.
 3. Réextraire les anciens `.vbi` avec la 2.1.2.
 4. Idée non décidée : mode remote (volet 7, bleu foncé).

@@ -77,7 +77,7 @@ vgbcapture (C + libusb statique, dans le bundle)
   │  stderr → READY / STAT / ERR / WARN
   ▼
 TXTDirect (SwiftUI)
-  ├─ décodeur vhs-teletext (Python, OpenCL/GPU) lisant le .vbi pendant qu'il grossit → pages en direct
+  ├─ décodeur vhs-teletext (Python, ligne entière `-M viterbi` ; ancien mode OpenCL en secours) lisant le .vbi pendant qu'il grossit → pages en direct
   ├─ LiveVideoView (CALayer, 25 i/s) + LiveAudio (AVAudioEngine, ≈ 120 ms de latence)
   └─ à la fin : squash + HTML
 ```

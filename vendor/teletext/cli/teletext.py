@@ -536,7 +536,7 @@ def vbiview(chunker, config, pause, tape_format, n_lines):
 
 
 @teletext.command()
-@click.option('-M', '--mode', type=click.Choice(['deconvolve', 'slice']), default='deconvolve', help='Deconvolution mode.')
+@click.option('-M', '--mode', type=click.Choice(['deconvolve', 'slice', 'viterbi']), default='deconvolve', help='Deconvolution mode.')
 @click.option('-8', '--eight-bit', is_flag=True, help='Treat rows 1-25 as 8-bit data without parity check.')
 @click.option('-f', '--tape-format', type=click.Choice(Config.tape_formats), default='vhs', help='Source VCR format.')
 @click.option('-C', '--force-cpu', is_flag=True, help='Disable GPU even if it is available.')
@@ -557,7 +557,10 @@ def deconvolve(chunker, mags, rows, pages, subpages, paginate, config, mode, eig
     if keep_empty and paginate:
         raise click.UsageError("Can't keep empty packets when paginating.")
 
-    from teletext.vbi.line import process_lines
+    from teletext.vbi.line import process_lines, process_batches
+
+    if mode == 'viterbi':
+        force_cpu = False   # no GPU involved: nothing to disable
 
     if force_cpu:
         sys.stderr.write('GPU disabled by user request.\n')
@@ -569,7 +572,7 @@ def deconvolve(chunker, mags, rows, pages, subpages, paginate, config, mode, eig
         if any((mag_hist, row_hist, rejects)):
             chunks.postfix = StatsList()
 
-    packets = itermap(process_lines, chunks, threads,
+    packets = itermap(process_batches if mode == 'viterbi' else process_lines, chunks, threads,
                       mode=mode, config=config,
                       force_cpu=force_cpu, prefer_opencl=prefer_opencl,
                       mags=mags, rows=rows,

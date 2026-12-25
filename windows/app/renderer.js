@@ -38,7 +38,7 @@ const INPUTS = [{ v: 0, l: () => 'Composite' }, { v: 1, l: () => tr('S-Vidéo', 
 const S = {
   tab: pref('tab', 'source'), device: pref('device', 'vgb100'), input: pref('input', 0), std: pref('std', 'auto'), color: pref('color', { sat: 100, bal: 0, hue: 0 }),
   outFolder: pref('outFolder', null), liveDecode: pref('liveDecode', true), preview: pref('preview', true),
-  muted: pref('muted', false), gpu: pref('gpu', true), keepRaw: pref('keepRaw', true), makeSquash: pref('makeSquash', true),
+  muted: pref('muted', false), precise: pref('precise', true), keepRaw: pref('keepRaw', true), makeSquash: pref('makeSquash', true),
   makeHTML: pref('makeHTML', true), charset: pref('charset', -1),
   plugged: new Map(),                   // clé → { status, speed }
   capturing: false, ready: false, captureStart: 0, captureFile: null, proc: null, stopping: false,
@@ -240,17 +240,18 @@ function captureEnded(code) {
 
 // ---------- Décodage ----------
 // Suit le fichier .vbi (qui grossit pendant la capture) et l'envoie au décodeur par paquets d'images,
-// en respectant la contre-pression ; repli automatique sur le processeur si OpenCL échoue au démarrage.
+// en respectant la contre-pression ; décodage précis (ligne entière), sinon ancien décodeur :
+// carte graphique, puis processeur si OpenCL échoue au démarrage.
 function startDecoder(vbiPath, live) {
   const base = vbiPath.replace(/\.vbi$/i, '');
   const t42Path = base + '.t42';
-  let gpu = S.gpu, pos = 0, done = false, total = 0, packetsOut = 0, proc, timer, out;
+  let mode = S.precise ? 'precise' : 'gpu', pos = 0, done = false, total = 0, packetsOut = 0, proc, timer, out;
   const job = { finish() { done = true; }, t42Path, base };
   S.dec = job; S.decoding = true;
   const launch = () => {
     pos = 0; packetsOut = 0;
     out = fs.createWriteStream(t42Path);
-    proc = decoder(['deconvolve', '-c', 'cx231xx', gpu ? '-O' : '-C', '-t', '8', '--no-progress', '-']);
+    proc = decoder(['deconvolve', '-c', 'cx231xx', ...{ precise: ['-M', 'viterbi'], gpu: ['-O'], cpu: ['-C'] }[mode], '-t', '8', '--no-progress', '-']);
     let err = '';
     proc.stderr.setEncoding('utf8');
     proc.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-10000); });
@@ -260,10 +261,15 @@ function startDecoder(vbiPath, live) {
     proc.on('close', (code) => {
       clearInterval(timer);
       out.end();
-      if (code !== 0 && gpu && packetsOut === 0) {
+      if (code !== 0 && mode === 'precise' && packetsOut === 0) {
+        const why = err.split('\n').filter(Boolean).slice(-1)[0] || `code ${code}`;
+        say(`Décodage précis indisponible (${why}) — ancien décodeur utilisé.`, `Precise decoding unavailable (${why}) — using the previous decoder.`, `Descodificação precisa indisponível (${why}) — a usar o descodificador anterior.`, `Decodificación precisa no disponible (${why}) — se usa el decodificador anterior.`, `Präzise Dekodierung nicht verfügbar (${why}) — bisheriger Decoder wird verwendet.`, true);
+        mode = 'gpu'; launch(); return;
+      }
+      if (code !== 0 && mode === 'gpu' && packetsOut === 0) {
         const first = (err.match(/(\w*Error[^\n]*)/) || [, 'OpenCL'])[1];
         say(`Carte graphique indisponible (${first}) — décodage sur le processeur, plus lent.`, `GPU unavailable (${first}) — decoding on the CPU, slower.`, `GPU indisponível (${first}) — descodificação no processador, mais lenta.`, `Tarjeta gráfica no disponible (${first}) — decodificación en el procesador, más lenta.`, `Grafikkarte nicht verfügbar (${first}) — Dekodierung auf dem Prozessor, langsamer.`, true);
-        gpu = false; launch(); return;
+        mode = 'cpu'; launch(); return;
       }
       if (code !== 0) say(`Décodeur arrêté (code ${code}) : ${err.split('\n').filter(Boolean).slice(-1)[0] || ''}`, null, null, null, null, true);
       S.decoding = false;
@@ -684,7 +690,7 @@ function renderAll() {
   renderTabs(); renderSource(); renderRec(); renderFoot(); renderPages(); drawTT();
   $('outFolder').textContent = S.outFolder || '';
   setCheck('ckLive', S.liveDecode); setCheck('ckPreview', S.preview); setCheck('ckRaw', S.keepRaw);
-  setCheck('ckSquash', S.makeSquash); setCheck('ckHTML', S.makeHTML); setCheck('ckGPU', S.gpu);
+  setCheck('ckSquash', S.makeSquash); setCheck('ckHTML', S.makeHTML); setCheck('ckPrecise', S.precise);
   $('curFile').textContent = S.file || tr('Aucun fichier.', 'No file.', 'Nenhum ficheiro.', 'Ningún archivo.', 'Keine Datei.');
   $('extract').disabled = !S.file || !S.file.endsWith('.vbi') || S.decoding || S.capturing;
   $('openHTML').disabled = !S.html;
@@ -751,7 +757,7 @@ window.addEventListener('message', async (e) => {
     if (!r.canceled && r.filePaths[0]) { S.outFolder = r.filePaths[0]; setPref('outFolder', S.outFolder); renderAll(); }
   };
   bindCheck('ckLive', 'liveDecode'); bindCheck('ckPreview', 'preview'); bindCheck('ckRaw', 'keepRaw');
-  bindCheck('ckSquash', 'makeSquash'); bindCheck('ckHTML', 'makeHTML'); bindCheck('ckGPU', 'gpu');
+  bindCheck('ckSquash', 'makeSquash'); bindCheck('ckHTML', 'makeHTML'); bindCheck('ckPrecise', 'precise');
   $('openFile').onclick = openFile; $('extract').onclick = extract;
   $('openHTML').onclick = () => S.html && ipcRenderer.invoke('open-path', path.join(S.html, 'index.html'));
   $('showFolder').onclick = () => (S.file ? ipcRenderer.invoke('show-item', S.file) : ipcRenderer.invoke('open-path', S.outFolder));

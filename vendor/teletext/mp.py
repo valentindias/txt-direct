@@ -1,11 +1,15 @@
 import atexit
 import itertools
+import os
 import pickle
 import queue
 
 import multiprocessing as mp
 
 import zmq
+
+# Lines per work item for functions that process lists: 4 frames of 36 lines.
+BATCH = 144
 
 
 def denumerate(work, control, tmp_queue):
@@ -40,6 +44,24 @@ def renumerate(iterator, result, tmp_queue):
         pass
 
 
+def batches(work, control, numbers):
+
+    """Yields whole work items, for functions that process a list at a time."""
+
+    poller = zmq.Poller()
+    poller.register(work, zmq.POLLIN)
+    poller.register(control, zmq.POLLIN)
+
+    while True:
+        socks = dict(poller.poll())
+        if socks.get(work) == zmq.POLLIN:
+            n, item = work.recv_pyobj()
+            numbers.append(n)
+            yield item
+        if socks.get(control) == zmq.POLLIN:
+            return
+
+
 def worker(work_port, result_port, control_port, status_port, function, args, kwargs):
 
     """Subprocess main. Runs a generator function on items from a pipe."""
@@ -61,7 +83,12 @@ def worker(work_port, result_port, control_port, status_port, function, args, kw
         control.setsockopt(zmq.SUBSCRIBE, b"")
         status.send_string('CON')
 
-        renumerate(function(denumerate(work, control, tmp_queue), *args, **kwargs), result, tmp_queue)
+        if getattr(function, 'batched', False):
+            numbers = []
+            for r in function(batches(work, control, numbers), *args, **kwargs):
+                result.send_pyobj((numbers.pop(0), r))
+        else:
+            renumerate(function(denumerate(work, control, tmp_queue), *args, **kwargs), result, tmp_queue)
     except KeyboardInterrupt:
         pass
     finally:
@@ -87,6 +114,10 @@ class _PureGeneratorPoolMP(object):
         pickle.dumps(self._kwargs)
 
     def __enter__(self):
+        # One process per core already: numpy must not start its own threads in each of them.
+        for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
+            os.environ.setdefault(name, '1')
+
         mp_ctx = mp.get_context('spawn')
 
         self._ctx = zmq.Context()
@@ -133,6 +164,8 @@ class _PureGeneratorPoolMP(object):
             chunksize = min(64, 1+(len(iterable)//len(self._procs)))
         except TypeError:
             chunksize = 64
+        if getattr(self._function, 'batched', False):
+            chunksize = BATCH
 
         it = iter(iterable)
         iterable = enumerate(iter(lambda: list(itertools.islice(it, chunksize)), []))
@@ -210,6 +243,12 @@ class _PureGeneratorPoolSingle(object):
         return self
 
     def apply(self, iterable):
+        if getattr(self._function, 'batched', False):
+            it = iter(iterable)
+            for item in iter(lambda: list(itertools.islice(it, BATCH)), []):
+                self._work_queue.put(item)
+                yield from next(self._proc)
+            return
         for item in iterable:
             self._work_queue.put(item)
             yield next(self._proc)

@@ -296,6 +296,31 @@ class Line(object):
         else:
             return 'filtered'
 
+def process_batches(batches, config, mags=range(9), rows=range(32), eight_bit=False, **kwargs):
+    """Whole-line (Viterbi) decoding. Works on lists of (number, chunk), see teletext.vbi.viterbi."""
+    from .viterbi import ViterbiDecoder, has_runin, address, REJECT
+    Line.config = config
+    Line.configured = True
+    decoder = ViterbiDecoder(eight_bit)
+    for batch in batches:
+        results = ['rejected'] * len(batch)
+        lines = [Line(chunk, number) for number, chunk in batch]
+        found = [i for i, l in enumerate(lines) if l.is_teletext]
+        if found:
+            x = np.stack([lines[i].chop(0, 360) for i in found])
+            keep = has_runin(x)
+            found = [i for i, k in zip(found, keep) if k]
+        if found:
+            packets, residuals = decoder.decode(x[keep])
+            for i, p, r, m, n in zip(found, packets, residuals, *address(packets)):
+                if r <= REJECT:
+                    ok = (m or 8) in mags and n in rows
+                    results[i] = Packet(p, number=lines[i]._number, original=lines[i]._original_bytes) if ok else 'filtered'
+        yield results
+
+process_batches.batched = True      # receives lists instead of single lines (teletext.mp)
+
+
 def process_lines(chunks, mode, config, force_cpu=False, prefer_opencl=False, mags=range(9), rows=range(32), tape_format='vhs', eight_bit=False):
     if mode == 'slice':
         force_cpu = True
