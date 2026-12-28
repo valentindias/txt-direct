@@ -230,7 +230,7 @@ function captureEnded(code) {
   if (!S.capturing) return;
   stopLive();
   const secs = (Date.now() - S.captureStart) / 1000;
-  S.capturing = false; S.ready = false; S.proc = null;
+  S.capturing = false; S.ready = false; S.stopping = false; S.proc = null;
   say(`Capture terminée (${fmtDur(secs)}, ${S.frames} images VBI, code ${code}).`, `Capture finished (${fmtDur(secs)}, ${S.frames} VBI frames, code ${code}).`, `Captura terminada (${fmtDur(secs)}, ${S.frames} imagens VBI, código ${code}).`, `Captura terminada (${fmtDur(secs)}, ${S.frames} imágenes VBI, código ${code}).`, `Aufnahme beendet (${fmtDur(secs)}, ${S.frames} VBI-Bilder, Code ${code}).`, code !== 0 && code !== null);
   if (S.dec) S.dec.finish();            // le décodeur termine le fichier, puis version corrigée + HTML
   $('capName').value = `cassette-${stamp()}`;
@@ -314,7 +314,7 @@ function finishExtraction(job, ok) {
     mdtNotify({ mdtEvent: 'captures' });
     $('progText').textContent = '';
     renderAll();
-  }).catch((e) => say(`Échec de l'extraction : ${e}`, `Extraction failed: ${e}`, `Falha na extração: ${e}`, `Error en la extracción: ${e}`, `Extraktion fehlgeschlagen: ${e}`, true));
+  }).catch((e) => { say(`Échec de l'extraction : ${e}`, `Extraction failed: ${e}`, `Falha na extração: ${e}`, `Error en la extracción: ${e}`, `Extraktion fehlgeschlagen: ${e}`, true); $('progText').textContent = ''; renderAll(); });
 }
 
 function runStep(args, outFile, label) {
