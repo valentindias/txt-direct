@@ -41,3 +41,5 @@ linux/build/
 linux/dist/
 linux/bin/
 windows/app/mdt-panel/
+*.didon
+__pycache__/

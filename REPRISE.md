@@ -34,6 +34,7 @@ probable sur la ligne entière (Viterbi, parité et Hamming), avec une réponse 
 - Lignes de mire écartées par l'absence de salve de synchronisation (`has_runin`).
 
 ## À faire
+0. **Antiope et norme affichée à gauche de l'heure : voir `ANTIOPE.md`** (branche `antiope`, 29 décembre).
 1. Essayer le décodage précis en capture réelle et sur un `.vbi` d'un autre testeur ; il reste des fautes sur les lignes faibles.
 2. Essais manquants pour la 2.1.2 : USB-Live 2, Linux avec un vrai boîtier, capture dans l'app Mac.
 3. Réextraire les anciens `.vbi` avec la 2.1.2.
