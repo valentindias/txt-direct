@@ -3,6 +3,19 @@
 Branche `antiope`. Décodeur en ligne de commande, **essayé seulement sur un signal de synthèse** : jamais sur une vraie
 cassette, pas encore dans l'app.
 
+## AVANT TOUT : intégrer les langues, ensuite seulement l'Antiope
+L'italien (6e langue) est dans la branche `italien`, à intégrer à `main` **avant** cette branche. Il modifie presque tous
+les textes de `app/`, `windows/app/` et `mdt-panel/` : commencer l'affichage de la norme sans lui créerait des conflits.
+```sh
+git fetch && git switch main && git pull
+git merge origin/italien            # 1. les langues ; vérifier l'app, puis git push
+git switch antiope && git pull
+git merge main                      # 2. l'Antiope repart de main avec l'italien
+```
+- `tr(...)` prend maintenant **6 textes** : fr, en, pt, es, de, it. Tout nouveau texte doit les avoir tous.
+- Même ordre dans `txt-inject`, qui a aussi sa branche `italien`.
+- Demander l'accord de Valentin avant de publier une version.
+
 ## À faire, dans l'ordre
 1. **Barre du haut de TXT-DIRECT, à gauche de l'heure : afficher la norme reçue, puis le service s'il est reconnu**
    (présentation validée par Valentin) :
@@ -11,7 +24,7 @@ cassette, pas encore dans l'app.
    - Ceefax, Oracle, Teletext Ltd, 4-Tel, Videotext, Teletekst sont des services de la norme B (WST), pas des normes.
      Nom à chercher dans l'en-tête des pages (rangée 0) ou le paquet 8/30.
    - Normes C (NABTS) et D (JTES) laissées de côté : surtout du 525 lignes, que l'app ne capture pas.
-   - Mac (`app/ui.swift`, `app/main.swift`), puis Windows et Linux (`windows/app/`), en 5 langues.
+   - Mac (`app/ui.swift`, `app/main.swift`), puis Windows et Linux (`windows/app/`), dans les 6 langues.
 2. Essayer le décodeur sur une vraie capture `.vbi` d'Antiope (chaîne française des années 80). Les anciennes captures
    du VGB100 conviennent : la ligne Antiope (10,5 à 62,1 µs) tient dans la fenêtre enregistrée.
 3. Intégrer à l'app : détection automatique de la norme, affichage en direct, export.
