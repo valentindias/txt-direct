@@ -99,18 +99,18 @@ select { background: var(--panel); color: var(--white); border: 0; padding: 4px 
   <div id="recbar"><button id="rec" class="btn green"></button><span id="recstate"></span></div>
   <div id="screens">
     <div class="scr">
-      <div class="row"><span class="lbl" style="background:var(--blue)" data-t="Vidéo|Video|Vídeo|Vídeo|Video"></span><button id="mute" class="btn green"></button><span class="sp"></span></div>
+      <div class="row"><span class="lbl" style="background:var(--blue)" data-t="Vidéo|Video|Vídeo|Vídeo|Video|Video"></span><button id="mute" class="btn green"></button><span class="sp"></span></div>
       <div class="screen"><canvas id="video" width="720" height="288"></canvas><div class="ph" id="vidph"><div class="t"></div><div class="s"></div></div></div>
       <div class="vbirow"><span class="chip" style="background:var(--magenta);color:#000">VBI</span><canvas id="vbi" width="1440" height="36"></canvas></div>
     </div>
     <div class="scr">
-      <div class="row"><span class="lbl" style="background:var(--yellow);color:#000" data-t="Télétexte|Teletext|Teletexto|Teletexto|Videotext"></span><span id="bcast"></span></div>
+      <div class="row"><span class="lbl" style="background:var(--yellow);color:#000" data-t="Télétexte|Teletext|Teletexto|Teletexto|Videotext|Teletext"></span><span id="bcast"></span></div>
       <div class="screen"><canvas id="tt" width="960" height="720"></canvas><div class="ph" id="ttph"><div class="s c-cyan" style="font-size:15px"></div></div></div>
       <div class="fast">
         <button class="btn red" id="pPrev">◀ P−</button><button class="btn green" id="pNext">P+ ▶</button>
         <button class="btn yellow" id="sPrev">◀ S−</button><button class="btn" id="sNext">S+ ▶</button>
         <span class="sp"></span>
-        <button class="btn panel" id="reveal" data-t="Révéler|Reveal|Revelar|Revelar|Aufdecken"></button>
+        <button class="btn panel" id="reveal" data-t="Révéler|Reveal|Revelar|Revelar|Aufdecken|Rivela"></button>
         <select id="charset" title=""></select>
       </div>
     </div>
@@ -120,80 +120,80 @@ select { background: var(--panel); color: var(--white); border: 0; padding: 4px 
     <!-- 1 Source -->
     <div class="pane" id="pane-source"><div class="cols">
       <div class="col" style="flex:1.3">
-        <div class="h c-cyan" data-t="Boîtier de capture|Capture device|Dispositivo de captura|Dispositivo de captura|Aufnahmegerät"></div>
+        <div class="h c-cyan" data-t="Boîtier de capture|Capture device|Dispositivo de captura|Dispositivo de captura|Aufnahmegerät|Dispositivo di cattura"></div>
         <div id="devs" class="col" style="gap:6px"></div>
         <div id="drvhelp"></div>
-        <div class="hint" data-t="Le boîtier branché est choisi automatiquement.|The plugged-in device is selected automatically.|O dispositivo ligado é escolhido automaticamente.|El dispositivo conectado se elige automáticamente.|Das angeschlossene Gerät wird automatisch ausgewählt."></div>
+        <div class="hint" data-t="Le boîtier branché est choisi automatiquement.|The plugged-in device is selected automatically.|O dispositivo ligado é escolhido automaticamente.|El dispositivo conectado se elige automáticamente.|Das angeschlossene Gerät wird automatisch ausgewählt.|Il dispositivo collegato viene scelto automaticamente."></div>
       </div>
       <div class="col" style="flex:1">
-        <div class="h c-cyan" data-t="Entrée|Input|Entrada|Entrada|Eingang"></div>
+        <div class="h c-cyan" data-t="Entrée|Input|Entrada|Entrada|Eingang|Ingresso"></div>
         <div class="choice" id="inputs"></div>
-        <div class="h c-cyan" style="margin-top:8px" data-t="Norme|Standard|Norma|Norma|Norm"></div>
+        <div class="h c-cyan" style="margin-top:8px" data-t="Norme|Standard|Norma|Norma|Norm|Standard"></div>
         <div class="choice" id="stds"></div>
       </div>
       <div class="col" style="flex:0 0 auto">
-        <div class="h c-cyan" data-t="Couleur de l'image|Picture colour|Cor da imagem|Color de la imagen|Bildfarbe"></div>
-        <div class="colrow"><span class="lbl" data-t="Saturation|Saturation|Saturação|Saturación|Sättigung"></span><button class="btn panel c-green" id="colSatM">−</button><span class="val c-yellow" id="colSat"></span><button class="btn panel c-green" id="colSatP">+</button></div>
-        <div class="colrow"><span class="lbl" data-t="Bleu / rouge|Blue / red|Azul / vermelho|Azul / rojo|Blau / Rot"></span><button class="btn panel c-green" id="colBalM">−</button><span class="val c-yellow" id="colBal"></span><button class="btn panel c-green" id="colBalP">+</button></div>
-        <div class="colrow"><span class="lbl" data-t="Teinte|Hue|Tonalidade|Tono|Farbton"></span><button class="btn panel c-green" id="colHueM">−</button><span class="val c-yellow" id="colHue"></span><button class="btn panel c-green" id="colHueP">+</button></div>
-        <div class="colrow"><button class="btn panel" id="colReset" data-t="Réinitialiser|Reset|Repor|Restablecer|Zurücksetzen"></button></div>
+        <div class="h c-cyan" data-t="Couleur de l'image|Picture colour|Cor da imagem|Color de la imagen|Bildfarbe|Colore dell'immagine"></div>
+        <div class="colrow"><span class="lbl" data-t="Saturation|Saturation|Saturação|Saturación|Sättigung|Saturazione"></span><button class="btn panel c-green" id="colSatM">−</button><span class="val c-yellow" id="colSat"></span><button class="btn panel c-green" id="colSatP">+</button></div>
+        <div class="colrow"><span class="lbl" data-t="Bleu / rouge|Blue / red|Azul / vermelho|Azul / rojo|Blau / Rot|Blu / rosso"></span><button class="btn panel c-green" id="colBalM">−</button><span class="val c-yellow" id="colBal"></span><button class="btn panel c-green" id="colBalP">+</button></div>
+        <div class="colrow"><span class="lbl" data-t="Teinte|Hue|Tonalidade|Tono|Farbton|Tinta"></span><button class="btn panel c-green" id="colHueM">−</button><span class="val c-yellow" id="colHue"></span><button class="btn panel c-green" id="colHueP">+</button></div>
+        <div class="colrow"><button class="btn panel" id="colReset" data-t="Réinitialiser|Reset|Repor|Restablecer|Zurücksetzen|Ripristina"></button></div>
       </div>
     </div></div>
     <!-- 2 Capture -->
     <div class="pane" id="pane-capture"><div class="cols">
       <div class="col" style="flex:1.4">
         <div class="grid2">
-          <span class="h c-cyan" data-t="Nom|Name|Nome|Nombre|Name"></span><input type="text" id="capName" spellcheck="false"><span></span>
-          <span class="h c-cyan" data-t="Dossier|Folder|Pasta|Carpeta|Ordner"></span><span id="outFolder" class="c-white" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button class="btn" id="chooseFolder" data-t="Choisir|Choose|Escolher|Elegir|Wählen"></button>
+          <span class="h c-cyan" data-t="Nom|Name|Nome|Nombre|Name|Nome"></span><input type="text" id="capName" spellcheck="false"><span></span>
+          <span class="h c-cyan" data-t="Dossier|Folder|Pasta|Carpeta|Ordner|Cartella"></span><span id="outFolder" class="c-white" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button class="btn" id="chooseFolder" data-t="Choisir|Choose|Escolher|Elegir|Wählen|Scegli"></button>
         </div>
-        <div class="check" id="ckLive"><span class="box c-green"></span><span data-t="Décoder le télétexte en direct|Decode teletext live|Descodificar o teletexto em direto|Decodificar el teletexto en directo|Videotext live dekodieren"></span></div>
-        <div class="check" id="ckPreview"><span class="box c-green"></span><span data-t="Aperçu vidéo et son en direct (rien n'est enregistré)|Live video and sound preview (nothing is recorded)|Pré-visualização de vídeo e som em direto (nada é gravado)|Vista previa de vídeo y sonido en directo (no se graba nada)|Live-Vorschau von Bild und Ton (es wird nichts aufgezeichnet)"></span></div>
+        <div class="check" id="ckLive"><span class="box c-green"></span><span data-t="Décoder le télétexte en direct|Decode teletext live|Descodificar o teletexto em direto|Decodificar el teletexto en directo|Videotext live dekodieren|Decodifica il teletext in diretta"></span></div>
+        <div class="check" id="ckPreview"><span class="box c-green"></span><span data-t="Aperçu vidéo et son en direct (rien n'est enregistré)|Live video and sound preview (nothing is recorded)|Pré-visualização de vídeo e som em direto (nada é gravado)|Vista previa de vídeo y sonido en directo (no se graba nada)|Live-Vorschau von Bild und Ton (es wird nichts aufgezeichnet)|Anteprima video e audio in diretta (non viene registrato nulla)"></span></div>
       </div>
       <div class="col" style="flex:1">
-        <div class="hint" data-t="Seules les lignes VBI sont enregistrées (fichier .vbi, ≈ 4,7 Go par heure). Le télétexte en est extrait en direct ; l'image n'est qu'un aperçu.|Only the VBI lines are recorded (.vbi file, ≈ 4.7 GB per hour). Teletext is extracted live; the picture is only a preview.|Só as linhas VBI são gravadas (ficheiro .vbi, ≈ 4,7 GB por hora). O teletexto é extraído em direto; a imagem é só uma pré-visualização.|Solo se graban las líneas VBI (archivo .vbi, ≈ 4,7 GB por hora). El teletexto se extrae en directo; la imagen es solo una vista previa.|Nur die VBI-Zeilen werden aufgezeichnet (.vbi-Datei, ≈ 4,7 GB pro Stunde). Der Videotext wird live extrahiert; das Bild ist nur eine Vorschau."></div>
+        <div class="hint" data-t="Seules les lignes VBI sont enregistrées (fichier .vbi, ≈ 4,7 Go par heure). Le télétexte en est extrait en direct ; l'image n'est qu'un aperçu.|Only the VBI lines are recorded (.vbi file, ≈ 4.7 GB per hour). Teletext is extracted live; the picture is only a preview.|Só as linhas VBI são gravadas (ficheiro .vbi, ≈ 4,7 GB por hora). O teletexto é extraído em direto; a imagem é só uma pré-visualização.|Solo se graban las líneas VBI (archivo .vbi, ≈ 4,7 GB por hora). El teletexto se extrae en directo; la imagen es solo una vista previa.|Nur die VBI-Zeilen werden aufgezeichnet (.vbi-Datei, ≈ 4,7 GB pro Stunde). Der Videotext wird live extrahiert; das Bild ist nur eine Vorschau.|Vengono registrate solo le righe VBI (file .vbi, ≈ 4,7 GB all'ora). Il teletext ne viene estratto in diretta; l'immagine è solo un'anteprima."></div>
         <div id="decodeState" class="hint"></div>
       </div>
     </div></div>
     <!-- 3 Télétexte -->
     <div class="pane" id="pane-teletext"><div class="cols">
       <div class="col" style="flex:1">
-        <div class="h c-cyan" data-t="Fichier|File|Ficheiro|Archivo|Datei"></div>
+        <div class="h c-cyan" data-t="Fichier|File|Ficheiro|Archivo|Datei|File"></div>
         <div id="curFile" style="font-size:12px;word-break:break-all"></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn" id="openFile" data-t="Ouvrir .vbi / .t42…|Open .vbi / .t42…|Abrir .vbi / .t42…|Abrir .vbi / .t42…|.vbi / .t42 öffnen…"></button>
-          <button class="btn green" id="extract" data-t="Extraire|Extract|Extrair|Extraer|Extrahieren"></button>
-          <button class="btn panel" id="openHTML" data-t="Pages HTML|HTML pages|Páginas HTML|Páginas HTML|HTML-Seiten"></button>
-          <button class="btn panel" id="showFolder" data-t="Dossier|Folder|Pasta|Carpeta|Ordner"></button>
+          <button class="btn" id="openFile" data-t="Ouvrir .vbi / .t42…|Open .vbi / .t42…|Abrir .vbi / .t42…|Abrir .vbi / .t42…|.vbi / .t42 öffnen…|Apri .vbi / .t42…"></button>
+          <button class="btn green" id="extract" data-t="Extraire|Extract|Extrair|Extraer|Extrahieren|Estrai"></button>
+          <button class="btn panel" id="openHTML" data-t="Pages HTML|HTML pages|Páginas HTML|Páginas HTML|HTML-Seiten|Pagine HTML"></button>
+          <button class="btn panel" id="showFolder" data-t="Dossier|Folder|Pasta|Carpeta|Ordner|Cartella"></button>
         </div>
         <div class="bar" id="progBar" style="display:none"><div></div></div>
         <div id="progText" class="hint"></div>
       </div>
       <div class="col" style="flex:1.6">
-        <div class="h c-yellow"><span data-t="Index des pages|Page index|Índice das páginas|Índice de páginas|Seitenindex"></span> <span id="pageCount" class="c-dim"></span></div>
+        <div class="h c-yellow"><span data-t="Index des pages|Page index|Índice das páginas|Índice de páginas|Seitenindex|Indice delle pagine"></span> <span id="pageCount" class="c-dim"></span></div>
         <div id="pages"></div>
       </div>
     </div></div>
     <!-- 4 Journal -->
     <div class="pane" id="pane-log">
-      <div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn" id="exportLog" data-t="Exporter le journal…|Export the log…|Exportar o registo…|Exportar el registro…|Protokoll exportieren…"></button><button class="btn panel" id="clearLog" data-t="Effacer|Clear|Limpar|Borrar|Leeren"></button></div>
+      <div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn" id="exportLog" data-t="Exporter le journal…|Export the log…|Exportar o registo…|Exportar el registro…|Protokoll exportieren…|Esporta il registro…"></button><button class="btn panel" id="clearLog" data-t="Effacer|Clear|Limpar|Borrar|Leeren|Cancella"></button></div>
       <div id="log"></div>
     </div>
     <!-- 5 Paramètres -->
     <div class="pane" id="pane-mdt"><iframe id="mdtFrame" src="mdt-panel/mdt.html" title="MDT"></iframe></div>
     <div class="pane" id="pane-settings"><div class="cols">
       <div class="col" style="flex:1">
-        <div class="h c-red" data-t="Langue|Language|Idioma|Idioma|Sprache"></div>
+        <div class="h c-red" data-t="Langue|Language|Idioma|Idioma|Sprache|Lingua"></div>
         <div class="choice" id="langs"></div>
-        <div class="h c-red" style="margin-top:8px" data-t="Fichiers produits|Output files|Ficheiros produzidos|Archivos generados|Erzeugte Dateien"></div>
-        <div class="check" id="ckRaw"><span class="box c-red"></span><span data-t="Paquets bruts (.t42)|Raw packets (.t42)|Pacotes brutos (.t42)|Paquetes brutos (.t42)|Rohpakete (.t42)"></span></div>
-        <div class="check" id="ckSquash"><span class="box c-red"></span><span data-t="Version corrigée (-squash.t42)|Corrected version (-squash.t42)|Versão corrigida (-squash.t42)|Versión corregida (-squash.t42)|Korrigierte Fassung (-squash.t42)"></span></div>
-        <div class="check" id="ckHTML"><span class="box c-red"></span><span data-t="Pages HTML « téléviseur »|“TV set” HTML pages|Páginas HTML « televisor »|Páginas HTML «televisor»|„Fernseher“-HTML-Seiten"></span></div>
+        <div class="h c-red" style="margin-top:8px" data-t="Fichiers produits|Output files|Ficheiros produzidos|Archivos generados|Erzeugte Dateien|File prodotti"></div>
+        <div class="check" id="ckRaw"><span class="box c-red"></span><span data-t="Paquets bruts (.t42)|Raw packets (.t42)|Pacotes brutos (.t42)|Paquetes brutos (.t42)|Rohpakete (.t42)|Pacchetti grezzi (.t42)"></span></div>
+        <div class="check" id="ckSquash"><span class="box c-red"></span><span data-t="Version corrigée (-squash.t42)|Corrected version (-squash.t42)|Versão corrigida (-squash.t42)|Versión corregida (-squash.t42)|Korrigierte Fassung (-squash.t42)|Versione corretta (-squash.t42)"></span></div>
+        <div class="check" id="ckHTML"><span class="box c-red"></span><span data-t="Pages HTML « téléviseur »|“TV set” HTML pages|Páginas HTML « televisor »|Páginas HTML «televisor»|„Fernseher“-HTML-Seiten|Pagine HTML «televisore»"></span></div>
       </div>
       <div class="col" style="flex:1">
-        <div class="h c-red" data-t="Télétexte|Teletext|Teletexto|Teletexto|Videotext"></div>
-        <div class="check" id="ckPrecise"><span class="box c-red"></span><span data-t="Décodage précis du télétexte (recommandé)|Precise teletext decoding (recommended)|Descodificação precisa do teletexto (recomendado)|Decodificación precisa del teletexto (recomendado)|Präzise Videotext-Dekodierung (empfohlen)"></span></div>
-        <div class="h c-red" style="margin-top:8px" data-t="Assistance|Support|Assistência|Asistencia|Support"></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn panel" id="exportLog2" data-t="Exporter le journal…|Export the log…|Exportar o registo…|Exportar el registro…|Protokoll exportieren…"></button><button class="btn panel" id="zadigLink">Zadig</button><button class="btn panel" id="devtools" data-t="Outils de développement|Developer tools|Ferramentas de programação|Herramientas de desarrollo|Entwicklerwerkzeuge"></button></div>
+        <div class="h c-red" data-t="Télétexte|Teletext|Teletexto|Teletexto|Videotext|Teletext"></div>
+        <div class="check" id="ckPrecise"><span class="box c-red"></span><span data-t="Décodage précis du télétexte (recommandé)|Precise teletext decoding (recommended)|Descodificação precisa do teletexto (recomendado)|Decodificación precisa del teletexto (recomendado)|Präzise Videotext-Dekodierung (empfohlen)|Decodifica precisa del teletext (consigliata)"></span></div>
+        <div class="h c-red" style="margin-top:8px" data-t="Assistance|Support|Assistência|Asistencia|Support|Assistenza"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn panel" id="exportLog2" data-t="Exporter le journal…|Export the log…|Exportar o registo…|Exportar el registro…|Protokoll exportieren…|Esporta il registro…"></button><button class="btn panel" id="zadigLink">Zadig</button><button class="btn panel" id="devtools" data-t="Outils de développement|Developer tools|Ferramentas de programação|Herramientas de desarrollo|Entwicklerwerkzeuge|Strumenti di sviluppo"></button></div>
         <div class="hint" id="about"></div>
       </div>
     </div></div>

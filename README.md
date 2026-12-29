@@ -36,7 +36,7 @@ puce graphique du Mac et l'affiche comme sur un téléviseur, avec un aperçu vi
 - **2 Capture** : nom, dossier, durée (jusqu'à l'arrêt ou fixe), décodage en direct, **arrêt automatique** sans télétexte depuis N minutes (fin de cassette), aperçu vidéo et son.
 - **3 Télétexte** : fichier .vbi, Ouvrir / Extraire / Annuler, Finder / Web, **index des pages** (chiffre jaune = nombre de sous-pages).
 - **4 Journal** : historique, traduit dans la langue choisie (même les messages déjà affichés).
-- **5 Paramètres** : langue (FR / EN / PT / ES / DE), fichiers produits, page de départ, accents par défaut, défilement des sous-pages, sorties NDI (« TXT-DIRECT Video » 720×576 25 i/s + son, « TXT-DIRECT Teletext » 1440×1080, fond transparent possible).
+- **5 Paramètres** : langue (FR / EN / PT / ES / DE / IT), fichiers produits, page de départ, accents par défaut, défilement des sous-pages, sorties NDI (« TXT-DIRECT Video » 720×576 25 i/s + son, « TXT-DIRECT Teletext » 1440×1080, fond transparent possible).
 - **6 MDT** : envoi des captures à la Machine du Temps, après connexion avec un compte contributeur.
 
 ### Clavier (écran télétexte)

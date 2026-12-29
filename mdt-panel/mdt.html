@@ -62,27 +62,27 @@ a { color: var(--cyan); cursor: pointer; }
 <div class="cols">
   <!-- Compte + capture -->
   <div class="col">
-    <div class="h" data-t="Compte Machine du Temps|Machine du Temps account|Conta Machine du Temps|Cuenta Machine du Temps|Machine-du-Temps-Konto"></div>
+    <div class="h" data-t="Compte Machine du Temps|Machine du Temps account|Conta Machine du Temps|Cuenta Machine du Temps|Machine-du-Temps-Konto|Account Machine du Temps"></div>
     <div id="acctOut">
-      <div class="hint" data-t="Connecte ton compte pour envoyer tes captures directement dans la Machine du Temps, sans passer par le site.|Connect your account to upload your captures straight to the Machine du Temps, without going through the website.|Liga a tua conta para enviar as capturas diretamente para a Machine du Temps, sem passar pelo site.|Conecta tu cuenta para enviar tus capturas directamente a la Machine du Temps, sin pasar por la web.|Verbinde dein Konto, um deine Aufnahmen direkt in die Machine du Temps hochzuladen, ohne Umweg über die Website."></div>
-      <div class="row" style="margin-top:8px"><button class="btn big" id="btnLogin" data-t="Se connecter|Sign in|Iniciar sessão|Iniciar sesión|Anmelden"></button></div>
+      <div class="hint" data-t="Connecte ton compte pour envoyer tes captures directement dans la Machine du Temps, sans passer par le site.|Connect your account to upload your captures straight to the Machine du Temps, without going through the website.|Liga a tua conta para enviar as capturas diretamente para a Machine du Temps, sem passar pelo site.|Conecta tu cuenta para enviar tus capturas directamente a la Machine du Temps, sin pasar por la web.|Verbinde dein Konto, um deine Aufnahmen direkt in die Machine du Temps hochzuladen, ohne Umweg über die Website.|Collega il tuo account per inviare le tue catture direttamente alla Machine du Temps, senza passare dal sito."></div>
+      <div class="row" style="margin-top:8px"><button class="btn big" id="btnLogin" data-t="Se connecter|Sign in|Iniciar sessão|Iniciar sesión|Anmelden|Accedi"></button></div>
       <div class="hint" id="loginWait"></div>
     </div>
     <div id="acctIn" class="hidden">
       <div class="user"><img id="uPic" alt="" referrerpolicy="no-referrer"><div style="min-width:0"><div class="n" id="uName"></div><div class="e" id="uMail"></div></div></div>
-      <div class="row"><span class="lbl" id="uRole"></span><span class="sp" style="flex:1"></span><button class="btn panel" id="btnLogout" data-t="Se déconnecter|Sign out|Terminar sessão|Cerrar sesión|Abmelden"></button></div>
+      <div class="row"><span class="lbl" id="uRole"></span><span class="sp" style="flex:1"></span><button class="btn panel" id="btnLogout" data-t="Se déconnecter|Sign out|Terminar sessão|Cerrar sesión|Abmelden|Esci"></button></div>
     </div>
     <div class="err" id="acctErr"></div>
 
-    <div class="h" style="margin-top:10px" data-t="Capture à envoyer|Capture to upload|Captura a enviar|Captura que enviar|Hochzuladende Aufnahme"></div>
+    <div class="h" style="margin-top:10px" data-t="Capture à envoyer|Capture to upload|Captura a enviar|Captura que enviar|Hochzuladende Aufnahme|Cattura da inviare"></div>
     <select id="capSel"></select>
-    <div class="row"><button class="btn panel" id="btnPick" data-t="Autre fichier .t42…|Other .t42 file…|Outro ficheiro .t42…|Otro archivo .t42…|Andere .t42-Datei…"></button><button class="btn panel" id="btnRescan" data-t="Actualiser|Refresh|Atualizar|Actualizar|Aktualisieren"></button></div>
+    <div class="row"><button class="btn panel" id="btnPick" data-t="Autre fichier .t42…|Other .t42 file…|Outro ficheiro .t42…|Otro archivo .t42…|Andere .t42-Datei…|Altro file .t42…"></button><button class="btn panel" id="btnRescan" data-t="Actualiser|Refresh|Atualizar|Actualizar|Aktualisieren|Aggiorna"></button></div>
     <div class="det" id="capInfo"></div>
     <div class="err" id="capErr"></div>
     <div class="sendbox">
       <canvas class="prev" id="prev" width="800" height="600"></canvas>
       <div class="col" style="gap:8px">
-        <button class="btn big green" id="btnSend" data-t="Envoyer à la Machine du Temps|Upload to the Machine du Temps|Enviar para a Machine du Temps|Enviar a la Machine du Temps|An die Machine du Temps senden"></button>
+        <button class="btn big green" id="btnSend" data-t="Envoyer à la Machine du Temps|Upload to the Machine du Temps|Enviar para a Machine du Temps|Enviar a la Machine du Temps|An die Machine du Temps senden|Invia alla Machine du Temps"></button>
         <div id="sendMsg"></div>
       </div>
     </div>
@@ -90,26 +90,26 @@ a { color: var(--cyan); cursor: pointer; }
 
   <!-- Informations -->
   <div class="col">
-    <div class="h" data-t="Informations|Details|Informações|Información|Angaben"></div>
+    <div class="h" data-t="Informations|Details|Informações|Información|Angaben|Informazioni"></div>
     <div class="form">
-      <label data-t="Chaîne|Channel|Canal|Cadena|Sender"></label><input type="text" id="fChaine" list="chList" spellcheck="false">
-      <label data-t="Date de diffusion|Broadcast date|Data de emissão|Fecha de emisión|Sendedatum"></label><input type="date" id="fDate">
-      <label data-t="Heure (UTC)|Time (UTC)|Hora (UTC)|Hora (UTC)|Uhrzeit (UTC)"></label><input type="time" id="fTime">
-      <label data-t="Service|Service|Serviço|Servicio|Dienst"></label><input type="text" id="fService" spellcheck="false">
-      <label data-t="État|State|Estado|Estado|Status"></label>
+      <label data-t="Chaîne|Channel|Canal|Cadena|Sender|Canale"></label><input type="text" id="fChaine" list="chList" spellcheck="false">
+      <label data-t="Date de diffusion|Broadcast date|Data de emissão|Fecha de emisión|Sendedatum|Data di trasmissione"></label><input type="date" id="fDate">
+      <label data-t="Heure (UTC)|Time (UTC)|Hora (UTC)|Hora (UTC)|Uhrzeit (UTC)|Ora (UTC)"></label><input type="time" id="fTime">
+      <label data-t="Service|Service|Serviço|Servicio|Dienst|Servizio"></label><input type="text" id="fService" spellcheck="false">
+      <label data-t="État|State|Estado|Estado|Status|Stato"></label>
       <div class="choice" id="fEtat">
-        <button class="btn c" data-v="complet" data-t="Complet|Complete|Completo|Completo|Vollständig"></button>
-        <button class="btn i" data-v="incomplet" data-t="Incomplet|Incomplete|Incompleto|Incompleto|Unvollständig"></button>
+        <button class="btn c" data-v="complet" data-t="Complet|Complete|Completo|Completo|Vollständig|Completo"></button>
+        <button class="btn i" data-v="incomplet" data-t="Incomplet|Incomplete|Incompleto|Incompleto|Unvollständig|Incompleto"></button>
       </div>
-      <label data-t="Notes|Notes|Notas|Notas|Notizen"></label><textarea id="fNotes"></textarea>
+      <label data-t="Notes|Notes|Notas|Notas|Notizen|Note"></label><textarea id="fNotes"></textarea>
     </div>
     <datalist id="chList"></datalist>
-    <div class="hint" data-t="Complet : tout le service a été capté (toutes les pages et sous-pages). Incomplet : enregistrement court, pages manquantes ou abîmées.|Complete: the whole service was captured (all pages and subpages). Incomplete: short recording, missing or damaged pages.|Completo: foi captado todo o serviço (todas as páginas e subpáginas). Incompleto: gravação curta, páginas em falta ou danificadas.|Completo: se captó todo el servicio (todas las páginas y subpáginas). Incompleto: grabación corta, páginas que faltan o dañadas.|Vollständig: der ganze Dienst wurde erfasst (alle Seiten und Unterseiten). Unvollständig: kurze Aufnahme, fehlende oder beschädigte Seiten."></div>
+    <div class="hint" data-t="Complet : tout le service a été capté (toutes les pages et sous-pages). Incomplet : enregistrement court, pages manquantes ou abîmées.|Complete: the whole service was captured (all pages and subpages). Incomplete: short recording, missing or damaged pages.|Completo: foi captado todo o serviço (todas as páginas e subpáginas). Incompleto: gravação curta, páginas em falta ou danificadas.|Completo: se captó todo el servicio (todas las páginas y subpáginas). Incompleto: grabación corta, páginas que faltan o dañadas.|Vollständig: der ganze Dienst wurde erfasst (alle Seiten und Unterseiten). Unvollständig: kurze Aufnahme, fehlende oder beschädigte Seiten.|Completo: è stato captato tutto il servizio (tutte le pagine e sottopagine). Incompleto: registrazione breve, pagine mancanti o danneggiate."></div>
   </div>
 
   <!-- Archive liée -->
   <div class="col">
-    <div class="h" data-t="Archive liée|Linked archive|Arquivo ligado|Archivo vinculado|Verknüpftes Archiv"></div>
+    <div class="h" data-t="Archive liée|Linked archive|Arquivo ligado|Archivo vinculado|Verknüpftes Archiv|Archivio collegato"></div>
     <input type="search" id="aSearch" spellcheck="false">
     <div class="cards" id="aList"></div>
   </div>

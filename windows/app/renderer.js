@@ -21,10 +21,10 @@ const pref = (k, d) => (k in prefs ? prefs[k] : d);
 const setPref = (k, v) => { prefs[k] = v; localStorage.setItem('prefs', JSON.stringify(prefs)); };
 
 // ---------- Langues ----------
-const LANGS = ['fr', 'en', 'pt', 'es', 'de'];
+const LANGS = ['fr', 'en', 'pt', 'es', 'de', 'it'];
 const sysLang = LANGS.indexOf((navigator.language || 'en').slice(0, 2));   // langue du système si disponible, sinon anglais
 let lang = pref('lang', sysLang >= 0 ? sysLang : 1);
-const tr = (fr, en, pt, es, de) => [fr, en, pt, es, de][lang];
+const tr = (fr, en, pt, es, de, it) => [fr, en, pt, es, de, it][lang];
 const up = (s) => s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');   // Bedstead : capitales sans accents
 
 // ---------- Boîtiers ----------
@@ -32,7 +32,7 @@ const DEVICES = [
   { key: 'vgb100', label: 'August VGB100', usb: '1f4d:0102', chip: 'Conexant CX23102', untested: false },
   { key: 'usblive2', label: 'Hauppauge WinTV USB-Live 2', usb: '2040:c200', chip: 'Conexant CX23102', untested: true },
 ];
-const INPUTS = [{ v: 0, l: () => 'Composite' }, { v: 1, l: () => tr('S-Vidéo', 'S-Video', 'S-Vídeo', 'S-Vídeo', 'S-Video') }];
+const INPUTS = [{ v: 0, l: () => 'Composite' }, { v: 1, l: () => tr('S-Vidéo', 'S-Video', 'S-Vídeo', 'S-Vídeo', 'S-Video', 'S-Video') }];
 
 // ---------- État ----------
 const S = {
@@ -301,9 +301,9 @@ function finishExtraction(job, ok) {
   if (!ok) { renderAll(); return; }
   const sq = job.base + '-squash.t42', htmlDir = job.base + '-html';
   const steps = [];
-  if (S.makeSquash) steps.push(() => runStep(['squash', job.t42Path], sq, tr('Version corrigée…', 'Corrected version…', 'Versão corrigida…', 'Versión corregida…', 'Korrigierte Fassung…')));
+  if (S.makeSquash) steps.push(() => runStep(['squash', job.t42Path], sq, tr('Version corrigée…', 'Corrected version…', 'Versão corrigida…', 'Versión corregida…', 'Korrigierte Fassung…', 'Versione corretta…')));
   // pages HTML écrites depuis l'assemblage de l'aperçu (rangées cumulées, accents de la chaîne)
-  if (S.makeHTML) steps.push(() => { $('progText').textContent = tr('Pages HTML…', 'HTML pages…', 'Páginas HTML…', 'Páginas HTML…', 'HTML-Seiten…');
+  if (S.makeHTML) steps.push(() => { $('progText').textContent = tr('Pages HTML…', 'HTML pages…', 'Páginas HTML…', 'Páginas HTML…', 'HTML-Seiten…', 'Pagine HTML…');
     fs.rmSync(htmlDir, { recursive: true, force: true }); fs.mkdirSync(htmlDir, { recursive: true });
     exportHTML(S.store, htmlDir, S.charset, fs, path); installWeb(htmlDir); S.html = htmlDir; });
   let chain = Promise.resolve();
@@ -362,7 +362,7 @@ function loadFile(f) {
   const store = new TeletextStore(t42 && t42.endsWith('-squash.t42') ? 1 : 2);
   if (t42) store.feed(fs.readFileSync(t42));
   resetTeletext(store);
-  say(`Fichier ouvert : ${f}${t42 ? '' : tr(' (pas encore extrait)', ' (not extracted yet)', ' (ainda não extraído)', ' (aún no extraído)', ' (noch nicht extrahiert)')}`, `File opened: ${f}`, `Ficheiro aberto: ${f}`, `Archivo abierto: ${f}${t42 ? '' : ' (aún no extraído)'}`, `Datei geöffnet: ${f}${t42 ? '' : ' (noch nicht extrahiert)'}`);
+  say(`Fichier ouvert : ${f}${t42 ? '' : tr(' (pas encore extrait)', ' (not extracted yet)', ' (ainda não extraído)', ' (aún no extraído)', ' (noch nicht extrahiert)', ' (non ancora estratto)')}`, `File opened: ${f}`, `Ficheiro aberto: ${f}`, `Archivo abierto: ${f}${t42 ? '' : ' (aún no extraído)'}`, `Datei geöffnet: ${f}${t42 ? '' : ' (noch nicht extrahiert)'}`);
   renderAll();
 }
 function extract() {
@@ -500,8 +500,8 @@ function drawTT() {
   const ph = $('ttph');
   ph.style.display = r ? 'none' : 'flex';
   if (!r) ph.querySelector('.s').textContent = S.pages.length
-    ? tr(`Page ${hex3(S.page)} non reçue.`, `Page ${hex3(S.page)} not received.`, `Página ${hex3(S.page)} não recebida.`, `Página ${hex3(S.page)} no recibida.`, `Seite ${hex3(S.page)} nicht empfangen.`)
-    : tr('Pas de signal télétexte.\n\nEnregistre une source,\nou ouvre un fichier .vbi.', 'No teletext signal.\n\nRecord a source,\nor open a .vbi file.', 'Sem sinal de teletexto.\n\nGrava uma fonte,\nou abre um ficheiro .vbi.', 'Sin señal de teletexto.\n\nGraba una fuente\no abre un archivo .vbi.', 'Kein Videotextsignal.\n\nNimm eine Quelle auf\noder öffne eine .vbi-Datei.');
+    ? tr(`Page ${hex3(S.page)} non reçue.`, `Page ${hex3(S.page)} not received.`, `Página ${hex3(S.page)} não recebida.`, `Página ${hex3(S.page)} no recibida.`, `Seite ${hex3(S.page)} nicht empfangen.`, `Pagina ${hex3(S.page)} non ricevuta.`)
+    : tr('Pas de signal télétexte.\n\nEnregistre une source,\nou ouvre un fichier .vbi.', 'No teletext signal.\n\nRecord a source,\nor open a .vbi file.', 'Sem sinal de teletexto.\n\nGrava uma fonte,\nou abre um ficheiro .vbi.', 'Sin señal de teletexto.\n\nGraba una fuente\no abre un archivo .vbi.', 'Kein Videotextsignal.\n\nNimm eine Quelle auf\noder öffne eine .vbi-Datei.', 'Nessun segnale teletext.\n\nRegistra una sorgente\no apri un file .vbi.');
   $('hReq').textContent = 'P' + (S.entry ? S.entry.padEnd(3, '-') : hex3(S.page));
   $('hReq').className = S.entry ? 'c-yellow' : '';
   $('hPage').textContent = hex3(S.page);
@@ -529,11 +529,11 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- Interface ----------
 const TABS = [
-  { id: 'source', c: 'var(--cyan)', t: () => tr('Source', 'Source', 'Fonte', 'Fuente', 'Quelle') },
-  { id: 'capture', c: 'var(--green)', t: () => tr('Capture', 'Capture', 'Captura', 'Captura', 'Aufnahme') },
-  { id: 'teletext', c: 'var(--yellow)', t: () => tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext') },
-  { id: 'log', c: 'var(--magenta)', t: () => tr('Journal', 'Log', 'Registo', 'Registro', 'Protokoll') },
-  { id: 'settings', c: 'var(--red)', t: () => tr('Paramètres', 'Settings', 'Definições', 'Ajustes', 'Einstellungen') },
+  { id: 'source', c: 'var(--cyan)', t: () => tr('Source', 'Source', 'Fonte', 'Fuente', 'Quelle', 'Sorgente') },
+  { id: 'capture', c: 'var(--green)', t: () => tr('Capture', 'Capture', 'Captura', 'Captura', 'Aufnahme', 'Cattura') },
+  { id: 'teletext', c: 'var(--yellow)', t: () => tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext', 'Teletext') },
+  { id: 'log', c: 'var(--magenta)', t: () => tr('Journal', 'Log', 'Registo', 'Registro', 'Protokoll', 'Registro') },
+  { id: 'settings', c: 'var(--red)', t: () => tr('Paramètres', 'Settings', 'Definições', 'Ajustes', 'Einstellungen', 'Impostazioni') },
   { id: 'mdt', c: '#ff9a1a', t: () => 'MDT' },
 ];
 function setTab(id) { S.tab = id; setPref('tab', id); renderTabs(); if (id === 'log') $('tabbody').scrollTop = 1e9; }
@@ -557,41 +557,41 @@ function renderSource() {
   const box = $('devs'); box.innerHTML = '';
   for (const d of DEVICES) {
     const st = S.plugged.get(d.key), sel = d.key === S.device;
-    const [txt, bg, fg] = !st ? [tr('Absent', 'Missing', 'Ausente', 'Ausente', 'Fehlt'), 'var(--red)', '#fff']
-      : st.status === 'noperm' ? [tr('Droits', 'Access', 'Acesso', 'Permisos', 'Rechte'), 'var(--red)', '#fff']
-      : st.status === 'nodriver' ? [tr('Pilote', 'Driver', 'Controlador', 'Controlador', 'Treiber'), 'var(--red)', '#fff']
-      : st.status === 'busy' ? [tr('Occupé', 'Busy', 'Ocupado', 'Ocupado', 'Belegt'), 'var(--red)', '#fff']
-      : st.speed === 2 ? ['USB 1.1', 'var(--yellow)', '#000'] : [tr('Prêt', 'Ready', 'Pronto', 'Listo', 'Bereit'), 'var(--green)', '#000'];
+    const [txt, bg, fg] = !st ? [tr('Absent', 'Missing', 'Ausente', 'Ausente', 'Fehlt', 'Assente'), 'var(--red)', '#fff']
+      : st.status === 'noperm' ? [tr('Droits', 'Access', 'Acesso', 'Permisos', 'Rechte', 'Permessi'), 'var(--red)', '#fff']
+      : st.status === 'nodriver' ? [tr('Pilote', 'Driver', 'Controlador', 'Controlador', 'Treiber', 'Driver'), 'var(--red)', '#fff']
+      : st.status === 'busy' ? [tr('Occupé', 'Busy', 'Ocupado', 'Ocupado', 'Belegt', 'Occupato'), 'var(--red)', '#fff']
+      : st.speed === 2 ? ['USB 1.1', 'var(--yellow)', '#000'] : [tr('Prêt', 'Ready', 'Pronto', 'Listo', 'Bereit', 'Pronto'), 'var(--green)', '#000'];
     const el = document.createElement('div');
     el.className = 'dev' + (sel ? ' sel' : '');
     el.innerHTML = `<span class="box c-cyan ${sel ? 'on' : ''}"></span><div style="display:flex;flex-direction:column;gap:3px">
       <div style="display:flex;gap:10px;align-items:center"><span style="font-size:16px">${d.label}</span><span class="chip" style="background:${bg};color:${fg}">${up(txt)}</span>
-      ${d.untested ? `<span class="chip" style="background:var(--yellow);color:#000">${up(tr('Non testé', 'Untested', 'Não testado', 'No probado', 'Ungetestet'))}</span>` : ''}</div>
+      ${d.untested ? `<span class="chip" style="background:var(--yellow);color:#000">${up(tr('Non testé', 'Untested', 'Não testado', 'No probado', 'Ungetestet', 'Non provato'))}</span>` : ''}</div>
       <span class="c-dim" style="font-size:12px">${d.chip} · USB ${d.usb}</span></div>`;
     el.onclick = () => { if (S.capturing) return; S.device = d.key; setPref('device', d.key); renderAll(); };
     box.appendChild(el);
   }
   const st = devState(), h = $('drvhelp');
   if (st && st.status === 'noperm') {
-    h.innerHTML = `<div class="alert"><div class="c-red h">${up(tr('Règle USB à installer (une seule fois)', 'USB rule to install (once)', 'Regra USB a instalar (uma vez)', 'Regla USB por instalar (una sola vez)', 'USB-Regel installieren (einmalig)'))}</div><ol class="steps">${[
-      tr('Ouvre un terminal dans le dossier de TXT-DIRECT.', 'Open a terminal in the TXT-DIRECT folder.', 'Abre um terminal na pasta do TXT-DIRECT.', 'Abre un terminal en la carpeta de TXT-DIRECT.', 'Öffne ein Terminal im TXT-DIRECT-Ordner.'),
-      tr('Lance : <b>sudo ./installer-udev.sh</b> (mot de passe administrateur).', 'Run: <b>sudo ./installer-udev.sh</b> (administrator password).', 'Executa: <b>sudo ./installer-udev.sh</b> (palavra-passe de administrador).', 'Ejecuta: <b>sudo ./installer-udev.sh</b> (contraseña de administrador).', 'Führe aus: <b>sudo ./installer-udev.sh</b> (Administratorpasswort).'),
-      tr('Débranche et rebranche le boîtier.', 'Unplug and replug the device.', 'Desliga e volta a ligar o dispositivo.', 'Desconecta y vuelve a conectar el dispositivo.', 'Gerät abziehen und wieder anschließen.'),
-    ].map((s) => `<li>${s}</li>`).join('')}</ol><div class="hint">${tr('La règle autorise ton compte à utiliser le boîtier sans être administrateur.', 'The rule lets your account use the device without being administrator.', 'A regra permite à tua conta usar o dispositivo sem ser administrador.', 'La regla permite a tu cuenta usar el dispositivo sin ser administrador.', 'Die Regel erlaubt deinem Konto, das Gerät ohne Administratorrechte zu nutzen.')}</div>
-      <div><button class="btn panel" id="udevShow">${up(tr('Ouvrir le dossier', 'Open the folder', 'Abrir a pasta', 'Abrir la carpeta', 'Ordner öffnen'))}</button></div></div>`;
+    h.innerHTML = `<div class="alert"><div class="c-red h">${up(tr('Règle USB à installer (une seule fois)', 'USB rule to install (once)', 'Regra USB a instalar (uma vez)', 'Regla USB por instalar (una sola vez)', 'USB-Regel installieren (einmalig)', 'Regola USB da installare (una sola volta)'))}</div><ol class="steps">${[
+      tr('Ouvre un terminal dans le dossier de TXT-DIRECT.', 'Open a terminal in the TXT-DIRECT folder.', 'Abre um terminal na pasta do TXT-DIRECT.', 'Abre un terminal en la carpeta de TXT-DIRECT.', 'Öffne ein Terminal im TXT-DIRECT-Ordner.', 'Apri un terminale nella cartella di TXT-DIRECT.'),
+      tr('Lance : <b>sudo ./installer-udev.sh</b> (mot de passe administrateur).', 'Run: <b>sudo ./installer-udev.sh</b> (administrator password).', 'Executa: <b>sudo ./installer-udev.sh</b> (palavra-passe de administrador).', 'Ejecuta: <b>sudo ./installer-udev.sh</b> (contraseña de administrador).', 'Führe aus: <b>sudo ./installer-udev.sh</b> (Administratorpasswort).', 'Esegui: <b>sudo ./installer-udev.sh</b> (password di amministratore).'),
+      tr('Débranche et rebranche le boîtier.', 'Unplug and replug the device.', 'Desliga e volta a ligar o dispositivo.', 'Desconecta y vuelve a conectar el dispositivo.', 'Gerät abziehen und wieder anschließen.', 'Scollega e ricollega il dispositivo.'),
+    ].map((s) => `<li>${s}</li>`).join('')}</ol><div class="hint">${tr('La règle autorise ton compte à utiliser le boîtier sans être administrateur.', 'The rule lets your account use the device without being administrator.', 'A regra permite à tua conta usar o dispositivo sem ser administrador.', 'La regla permite a tu cuenta usar el dispositivo sin ser administrador.', 'Die Regel erlaubt deinem Konto, das Gerät ohne Administratorrechte zu nutzen.', 'La regola autorizza il tuo account a usare il dispositivo senza essere amministratore.')}</div>
+      <div><button class="btn panel" id="udevShow">${up(tr('Ouvrir le dossier', 'Open the folder', 'Abrir a pasta', 'Abrir la carpeta', 'Ordner öffnen', 'Apri la cartella'))}</button></div></div>`;
     $('udevShow').onclick = () => ipcRenderer.invoke('open-path', path.dirname(process.execPath));
   } else if (st && st.status === 'nodriver') {
     const d = DEVICES.find((x) => x.key === S.device);
-    h.innerHTML = `<div class="alert"><div class="c-red h">${up(tr('Pilote WinUSB à installer (une seule fois)', 'WinUSB driver to install (once)', 'Controlador WinUSB a instalar (uma vez)', 'Controlador WinUSB por instalar (una sola vez)', 'WinUSB-Treiber installieren (einmalig)'))}</div><ol class="steps">${[
-      tr('Télécharge et lance Zadig (bouton ci-dessous).', 'Download and run Zadig (button below).', 'Descarrega e abre o Zadig (botão abaixo).', 'Descarga y ejecuta Zadig (botón de abajo).', 'Lade Zadig herunter und starte es (Schaltfläche unten).'),
-      tr('Menu Options : coche « List All Devices » et décoche « Ignore Hubs or Composite Parents ».', 'Options menu: tick “List All Devices” and untick “Ignore Hubs or Composite Parents”.', 'Menu Options: marca « List All Devices » e desmarca « Ignore Hubs or Composite Parents ».', 'Menú Options: marca «List All Devices» y desmarca «Ignore Hubs or Composite Parents».', 'Menü Options: „List All Devices“ ankreuzen und „Ignore Hubs or Composite Parents“ abwählen.'),
-      tr(`Choisis « ${d.label.split(' ').pop()} (Composite Parent) » — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Pick “${d.label.split(' ').pop()} (Composite Parent)” — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Escolhe « ${d.label.split(' ').pop()} (Composite Parent) » — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Elige «${d.label.split(' ').pop()} (Composite Parent)» — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Wähle „${d.label.split(' ').pop()} (Composite Parent)“ — USB-ID ${d.usb.toUpperCase().replace(':', ' ')}.`),
-      tr('Pilote cible : WinUSB, puis « Replace Driver ». Débranche et rebranche le boîtier.', 'Target driver: WinUSB, then “Replace Driver”. Unplug and replug the device.', 'Controlador: WinUSB, depois « Replace Driver ». Desliga e volta a ligar o dispositivo.', 'Controlador de destino: WinUSB, y luego «Replace Driver». Desconecta y vuelve a conectar el dispositivo.', 'Zieltreiber: WinUSB, dann „Replace Driver“. Gerät abziehen und wieder anschließen.'),
-    ].map((s) => `<li>${s}</li>`).join('')}</ol><div class="hint">${tr('Le logiciel du fabricant ne verra plus le boîtier ; pour revenir en arrière : Gestionnaire de périphériques → désinstaller le périphérique (avec son pilote).', 'The manufacturer software will no longer see the device; to undo: Device Manager → uninstall the device (with its driver).', 'O software do fabricante deixará de ver o dispositivo; para reverter: Gestor de dispositivos → desinstalar o dispositivo (com o controlador).', 'El software del fabricante ya no verá el dispositivo; para deshacerlo: Administrador de dispositivos → desinstalar el dispositivo (con su controlador).', 'Die Herstellersoftware sieht das Gerät dann nicht mehr; rückgängig machen: Geräte-Manager → Gerät deinstallieren (mit Treiber).')}</div>
+    h.innerHTML = `<div class="alert"><div class="c-red h">${up(tr('Pilote WinUSB à installer (une seule fois)', 'WinUSB driver to install (once)', 'Controlador WinUSB a instalar (uma vez)', 'Controlador WinUSB por instalar (una sola vez)', 'WinUSB-Treiber installieren (einmalig)', 'Driver WinUSB da installare (una sola volta)'))}</div><ol class="steps">${[
+      tr('Télécharge et lance Zadig (bouton ci-dessous).', 'Download and run Zadig (button below).', 'Descarrega e abre o Zadig (botão abaixo).', 'Descarga y ejecuta Zadig (botón de abajo).', 'Lade Zadig herunter und starte es (Schaltfläche unten).', 'Scarica ed esegui Zadig (pulsante qui sotto).'),
+      tr('Menu Options : coche « List All Devices » et décoche « Ignore Hubs or Composite Parents ».', 'Options menu: tick “List All Devices” and untick “Ignore Hubs or Composite Parents”.', 'Menu Options: marca « List All Devices » e desmarca « Ignore Hubs or Composite Parents ».', 'Menú Options: marca «List All Devices» y desmarca «Ignore Hubs or Composite Parents».', 'Menü Options: „List All Devices“ ankreuzen und „Ignore Hubs or Composite Parents“ abwählen.', 'Menu Options: spunta «List All Devices» e togli la spunta a «Ignore Hubs or Composite Parents».'),
+      tr(`Choisis « ${d.label.split(' ').pop()} (Composite Parent) » — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Pick “${d.label.split(' ').pop()} (Composite Parent)” — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Escolhe « ${d.label.split(' ').pop()} (Composite Parent) » — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Elige «${d.label.split(' ').pop()} (Composite Parent)» — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Wähle „${d.label.split(' ').pop()} (Composite Parent)“ — USB-ID ${d.usb.toUpperCase().replace(':', ' ')}.`, `Scegli «${d.label.split(' ').pop()} (Composite Parent)» — USB ID ${d.usb.toUpperCase().replace(':', ' ')}.`),
+      tr('Pilote cible : WinUSB, puis « Replace Driver ». Débranche et rebranche le boîtier.', 'Target driver: WinUSB, then “Replace Driver”. Unplug and replug the device.', 'Controlador: WinUSB, depois « Replace Driver ». Desliga e volta a ligar o dispositivo.', 'Controlador de destino: WinUSB, y luego «Replace Driver». Desconecta y vuelve a conectar el dispositivo.', 'Zieltreiber: WinUSB, dann „Replace Driver“. Gerät abziehen und wieder anschließen.', 'Driver di destinazione: WinUSB, poi «Replace Driver». Scollega e ricollega il dispositivo.'),
+    ].map((s) => `<li>${s}</li>`).join('')}</ol><div class="hint">${tr('Le logiciel du fabricant ne verra plus le boîtier ; pour revenir en arrière : Gestionnaire de périphériques → désinstaller le périphérique (avec son pilote).', 'The manufacturer software will no longer see the device; to undo: Device Manager → uninstall the device (with its driver).', 'O software do fabricante deixará de ver o dispositivo; para reverter: Gestor de dispositivos → desinstalar o dispositivo (com o controlador).', 'El software del fabricante ya no verá el dispositivo; para deshacerlo: Administrador de dispositivos → desinstalar el dispositivo (con su controlador).', 'Die Herstellersoftware sieht das Gerät dann nicht mehr; rückgängig machen: Geräte-Manager → Gerät deinstallieren (mit Treiber).', 'Il software del produttore non vedrà più il dispositivo; per tornare indietro: Gestione dispositivi → disinstalla il dispositivo (con il suo driver).')}</div>
       <div><button class="btn red" id="zadig2">Zadig</button></div></div>`;
     $('zadig2').onclick = () => ipcRenderer.invoke('open-external', 'https://zadig.akeo.ie/');
-  } else if (!st) h.innerHTML = `<div class="hint c-yellow">${tr('Branche le boîtier sur un port USB du PC : il sera détecté automatiquement.', 'Plug the device into a USB port on the PC: it will be detected automatically.', 'Liga o dispositivo a uma porta USB do PC: será detetado automaticamente.', 'Conecta el dispositivo a un puerto USB del PC: se detectará automáticamente.', 'Schließe das Gerät an einen USB-Anschluss des PCs an: Es wird automatisch erkannt.')}</div>`;
-  else if (st.status === 'busy') h.innerHTML = `<div class="hint c-red">${tr('Boîtier utilisé par un autre programme : ferme-le, ou débranche puis rebranche le boîtier.', 'Device used by another program: close it, or unplug and replug the device.', 'Dispositivo usado por outro programa: fecha-o, ou desliga e volta a ligar o dispositivo.', 'Dispositivo usado por otro programa: ciérralo, o desconecta y vuelve a conectar el dispositivo.', 'Gerät wird von einem anderen Programm verwendet: Schließe es oder ziehe das Gerät ab und stecke es wieder ein.')}</div>`;
+  } else if (!st) h.innerHTML = `<div class="hint c-yellow">${tr('Branche le boîtier sur un port USB du PC : il sera détecté automatiquement.', 'Plug the device into a USB port on the PC: it will be detected automatically.', 'Liga o dispositivo a uma porta USB do PC: será detetado automaticamente.', 'Conecta el dispositivo a un puerto USB del PC: se detectará automáticamente.', 'Schließe das Gerät an einen USB-Anschluss des PCs an: Es wird automatisch erkannt.', 'Collega il dispositivo a una porta USB del PC: sarà rilevato automaticamente.')}</div>`;
+  else if (st.status === 'busy') h.innerHTML = `<div class="hint c-red">${tr('Boîtier utilisé par un autre programme : ferme-le, ou débranche puis rebranche le boîtier.', 'Device used by another program: close it, or unplug and replug the device.', 'Dispositivo usado por outro programa: fecha-o, ou desliga e volta a ligar o dispositivo.', 'Dispositivo usado por otro programa: ciérralo, o desconecta y vuelve a conectar el dispositivo.', 'Gerät wird von einem anderen Programm verwendet: Schließe es oder ziehe das Gerät ab und stecke es wieder ein.', 'Dispositivo usato da un altro programma: chiudilo, oppure scollega e ricollega il dispositivo.')}</div>`;
   else h.innerHTML = '';
   const ib = $('inputs'); ib.innerHTML = '';
   for (const i of INPUTS) {
@@ -609,7 +609,7 @@ function renderSource() {
   }
   const c = S.color;
   $('colSat').textContent = c.sat + ' %';
-  $('colBal').textContent = c.bal === 0 ? '0' : c.bal > 0 ? up(tr('Bleu', 'Blue', 'Azul', 'Azul', 'Blau')) + ' +' + c.bal : up(tr('Rouge', 'Red', 'Vermelho', 'Rojo', 'Rot')) + ' +' + -c.bal;
+  $('colBal').textContent = c.bal === 0 ? '0' : c.bal > 0 ? up(tr('Bleu', 'Blue', 'Azul', 'Azul', 'Blau', 'Blu')) + ' +' + c.bal : up(tr('Rouge', 'Red', 'Vermelho', 'Rojo', 'Rot', 'Rosso')) + ' +' + -c.bal;
   $('colHue').textContent = c.hue > 0 ? '+' + c.hue : String(c.hue);
 }
 function colorArg() { return `${S.color.sat} ${S.color.bal} ${S.color.hue}`; }
@@ -622,26 +622,26 @@ function setColor(k, d, lo, hi) {
 }
 function renderRec() {
   const b = $('rec');
-  b.textContent = S.capturing ? up(tr('■ Arrêter', '■ Stop', '■ Parar', '■ Detener', '■ Stopp')) : up(tr('● Enregistrer', '● Record', '● Gravar', '● Grabar', '● Aufnehmen'));
+  b.textContent = S.capturing ? up(tr('■ Arrêter', '■ Stop', '■ Parar', '■ Detener', '■ Stopp', '■ Arresta')) : up(tr('● Enregistrer', '● Record', '● Gravar', '● Grabar', '● Aufnehmen', '● Registra'));
   b.className = 'btn ' + (S.capturing ? 'red' : 'green');
   const st = devState();
   b.disabled = S.stopping || (!S.capturing && (!st || st.status !== 'ok' || S.decoding));
   $('recstate').innerHTML = S.capturing ? `<span class="c-red">● REC</span> <span class="c-yellow">${fmtDur((Date.now() - S.captureStart) / 1000)}</span>`
-    : !st ? `<span class="c-dim">${tr('Branche d\'abord le boîtier.', 'Plug in the device first.', 'Liga primeiro o dispositivo.', 'Conecta primero el dispositivo.', 'Schließe zuerst das Gerät an.')}</span>`
-    : st.status !== 'ok' ? `<span class="c-red">${tr('Boîtier non utilisable : voir l\'onglet Source.', 'Device not usable: see the Source tab.', 'Dispositivo não utilizável: ver o separador Fonte.', 'Dispositivo no utilizable: ver la pestaña Fuente.', 'Gerät nicht nutzbar: siehe Tab Quelle.')}</span>`
-    : S.decoding ? `<span class="c-dim">${tr('Extraction en cours…', 'Extraction in progress…', 'Extração em curso…', 'Extracción en curso…', 'Extraktion läuft…')}</span>` : '';
+    : !st ? `<span class="c-dim">${tr('Branche d\'abord le boîtier.', 'Plug in the device first.', 'Liga primeiro o dispositivo.', 'Conecta primero el dispositivo.', 'Schließe zuerst das Gerät an.', 'Collega prima il dispositivo.')}</span>`
+    : st.status !== 'ok' ? `<span class="c-red">${tr('Boîtier non utilisable : voir l\'onglet Source.', 'Device not usable: see the Source tab.', 'Dispositivo não utilizável: ver o separador Fonte.', 'Dispositivo no utilizable: ver la pestaña Fuente.', 'Gerät nicht nutzbar: siehe Tab Quelle.', 'Dispositivo non utilizzabile: vedi la scheda Sorgente.')}</span>`
+    : S.decoding ? `<span class="c-dim">${tr('Extraction en cours…', 'Extraction in progress…', 'Extração em curso…', 'Extracción en curso…', 'Extraktion läuft…', 'Estrazione in corso…')}</span>` : '';
   $('hRec').textContent = S.capturing ? '  ● REC' : '';
   $('hStd').textContent = S.capturing ? '  ' + S.sourceStd : '';
   $('hStd').className = S.sourceStd === 'SECAM' ? 'c-magenta' : 'c-green';
-  $('mute').textContent = up(S.muted ? tr('Son coupé', 'Muted', 'Som cortado', 'Sonido silenciado', 'Ton aus') : tr('Son', 'Sound', 'Som', 'Sonido', 'Ton'));
+  $('mute').textContent = up(S.muted ? tr('Son coupé', 'Muted', 'Som cortado', 'Sonido silenciado', 'Ton aus', 'Audio disattivato') : tr('Son', 'Sound', 'Som', 'Sonido', 'Ton', 'Audio'));
   $('mute').className = 'btn ' + (S.muted ? 'red' : 'green');
   const vp = $('vidph');
   if (!live) {
     vp.style.display = 'flex';
     const st2 = devState();
-    const [t, s, c] = !S.capturing ? (st2 ? [tr('Prêt', 'Ready', 'Pronto', 'Listo', 'Bereit'), tr('L\'image de la source s\'affichera ici\npendant l\'enregistrement.', 'The source picture will appear here\nwhile recording.', 'A imagem da fonte aparecerá aqui\ndurante a gravação.', 'La imagen de la fuente aparecerá aquí\ndurante la grabación.', 'Das Bild der Quelle erscheint hier\nwährend der Aufnahme.'), 'var(--green)'] : [tr('Pas de source', 'No source', 'Sem fonte', 'Sin fuente', 'Keine Quelle'), tr('Branche un boîtier de capture.', 'Plug in a capture device.', 'Liga um dispositivo de captura.', 'Conecta un dispositivo de captura.', 'Schließe ein Aufnahmegerät an.'), 'var(--yellow)'])
-      : !S.preview ? [tr('Aperçu coupé', 'Preview off', 'Pré-visualização desligada', 'Vista previa desactivada', 'Vorschau aus'), tr('Active-le dans l\'onglet Capture.', 'Turn it on in the Capture tab.', 'Ativa-a no separador Captura.', 'Actívala en la pestaña Captura.', 'Aktiviere sie im Tab Aufnahme.'), 'var(--yellow)']
-      : [tr('Pas de signal', 'No signal', 'Sem sinal', 'Sin señal', 'Kein Signal'), S.ready ? tr('En attente de l\'image…', 'Waiting for the picture…', 'À espera da imagem…', 'Esperando la imagen…', 'Warte auf das Bild…') : tr('Initialisation du boîtier…', 'Initialising the device…', 'A inicializar o dispositivo…', 'Inicializando el dispositivo…', 'Gerät wird initialisiert…'), 'var(--yellow)'];
+    const [t, s, c] = !S.capturing ? (st2 ? [tr('Prêt', 'Ready', 'Pronto', 'Listo', 'Bereit', 'Pronto'), tr('L\'image de la source s\'affichera ici\npendant l\'enregistrement.', 'The source picture will appear here\nwhile recording.', 'A imagem da fonte aparecerá aqui\ndurante a gravação.', 'La imagen de la fuente aparecerá aquí\ndurante la grabación.', 'Das Bild der Quelle erscheint hier\nwährend der Aufnahme.', 'L\'immagine della sorgente apparirà qui\ndurante la registrazione.'), 'var(--green)'] : [tr('Pas de source', 'No source', 'Sem fonte', 'Sin fuente', 'Keine Quelle', 'Nessuna sorgente'), tr('Branche un boîtier de capture.', 'Plug in a capture device.', 'Liga um dispositivo de captura.', 'Conecta un dispositivo de captura.', 'Schließe ein Aufnahmegerät an.', 'Collega un dispositivo di cattura.'), 'var(--yellow)'])
+      : !S.preview ? [tr('Aperçu coupé', 'Preview off', 'Pré-visualização desligada', 'Vista previa desactivada', 'Vorschau aus', 'Anteprima disattivata'), tr('Active-le dans l\'onglet Capture.', 'Turn it on in the Capture tab.', 'Ativa-a no separador Captura.', 'Actívala en la pestaña Captura.', 'Aktiviere sie im Tab Aufnahme.', 'Attivala nella scheda Cattura.'), 'var(--yellow)']
+      : [tr('Pas de signal', 'No signal', 'Sem sinal', 'Sin señal', 'Kein Signal', 'Nessun segnale'), S.ready ? tr('En attente de l\'image…', 'Waiting for the picture…', 'À espera da imagem…', 'Esperando la imagen…', 'Warte auf das Bild…', 'In attesa dell\'immagine…') : tr('Initialisation du boîtier…', 'Initialising the device…', 'A inicializar o dispositivo…', 'Inicializando el dispositivo…', 'Gerät wird initialisiert…', 'Inizializzazione del dispositivo…'), 'var(--yellow)'];
     vp.querySelector('.t').textContent = up(t); vp.querySelector('.t').style.color = c; vp.querySelector('.s').textContent = s;
   }
 }
@@ -660,13 +660,13 @@ function renderFoot() {
   const has = S.capturing;
   const it = (l, v, c = 'var(--yellow)') => `<span>${up(l)}<b style="color:${c}">${v}</b></span>`;
   $('foot').innerHTML = [
-    it(tr('Entrée', 'Input', 'Entrada', 'Entrada', 'Eingang'), up(INPUTS[S.input].l())),
-    it(tr('Durée', 'Duration', 'Duração', 'Duración', 'Dauer'), has ? fmtDur((Date.now() - S.captureStart) / 1000) : '—'),
-    it(tr('Images VBI', 'VBI frames', 'Imagens VBI', 'Imágenes VBI', 'VBI-Bilder'), has ? S.frames : '—'),
-    it(tr('Débit', 'Rate', 'Débito', 'Caudal', 'Rate'), has ? `${S.rate.toFixed(1)} i/s` : '—', has && S.ready && S.rate < 20 ? 'var(--red)' : 'var(--yellow)'),
-    it(tr('Taille', 'Size', 'Tamanho', 'Tamaño', 'Größe'), has ? fmtBytes(S.bytes) : '—'),
-    it(tr('Err. USB', 'USB err.', 'Erros USB', 'Err. USB', 'USB-Fehler'), has ? S.usbErr : '—', S.usbErr ? 'var(--red)' : 'var(--white)'),
-    it(tr('Err. vidéo', 'Video err.', 'Erros vídeo', 'Err. vídeo', 'Videofehler'), has && S.preview ? S.vidErr : '—', S.vidErr ? 'var(--yellow)' : 'var(--white)'),
+    it(tr('Entrée', 'Input', 'Entrada', 'Entrada', 'Eingang', 'Ingresso'), up(INPUTS[S.input].l())),
+    it(tr('Durée', 'Duration', 'Duração', 'Duración', 'Dauer', 'Durata'), has ? fmtDur((Date.now() - S.captureStart) / 1000) : '—'),
+    it(tr('Images VBI', 'VBI frames', 'Imagens VBI', 'Imágenes VBI', 'VBI-Bilder', 'Fotogr. VBI'), has ? S.frames : '—'),
+    it(tr('Débit', 'Rate', 'Débito', 'Caudal', 'Rate', 'Flusso'), has ? `${S.rate.toFixed(1)} i/s` : '—', has && S.ready && S.rate < 20 ? 'var(--red)' : 'var(--yellow)'),
+    it(tr('Taille', 'Size', 'Tamanho', 'Tamaño', 'Größe', 'Dimensione'), has ? fmtBytes(S.bytes) : '—'),
+    it(tr('Err. USB', 'USB err.', 'Erros USB', 'Err. USB', 'USB-Fehler', 'Err. USB'), has ? S.usbErr : '—', S.usbErr ? 'var(--red)' : 'var(--white)'),
+    it(tr('Err. vidéo', 'Video err.', 'Erros vídeo', 'Err. vídeo', 'Videofehler', 'Err. video'), has && S.preview ? S.vidErr : '—', S.vidErr ? 'var(--yellow)' : 'var(--white)'),
   ].join('');
 }
 function renderStatic() {
@@ -675,26 +675,26 @@ function renderStatic() {
     el.textContent = el.classList.contains('h') || el.classList.contains('lbl') || el.classList.contains('btn') ? up(t) : t;
   });
   const cs = $('charset');
-  cs.innerHTML = `<option value="-1">${tr('ACCENTS', 'CHARSET', 'ACENTOS', 'ACENTOS', 'ZEICHEN')} : AUTO</option>` + CHARSET_NAMES.map((n, i) => `<option value="${i}">${up(n[lang])}</option>`).join('');
+  cs.innerHTML = `<option value="-1">${tr('ACCENTS', 'CHARSET', 'ACENTOS', 'ACENTOS', 'ZEICHEN', 'CARATTERI')} : AUTO</option>` + CHARSET_NAMES.map((n, i) => `<option value="${i}">${up(n[lang])}</option>`).join('');
   cs.value = String(S.charset);
-  cs.title = tr('Jeu de caractères national', 'National character set', 'Conjunto de carateres nacional', 'Juego de caracteres nacional', 'Nationaler Zeichensatz');
+  cs.title = tr('Jeu de caractères national', 'National character set', 'Conjunto de carateres nacional', 'Juego de caracteres nacional', 'Nationaler Zeichensatz', 'Set di caratteri nazionale');
   const lb = $('langs'); lb.innerHTML = '';
-  ['Français', 'English', 'Português', 'Español', 'Deutsch'].forEach((n, i) => {
+  ['Français', 'English', 'Português', 'Español', 'Deutsch', 'Italiano'].forEach((n, i) => {
     const b = document.createElement('button'); b.className = 'btn' + (lang === i ? ' on' : ''); b.textContent = up(n);
     b.onclick = () => { lang = i; setPref('lang', i); renderStatic(); renderAll(); renderLog(); mdtNotify({ mdtEvent: 'lang', lang }); };
     lb.appendChild(b);
   });
-  $('about').textContent = `TXT-DIRECT ${P ? P.version : ''} · Windows · ${tr('Décodeur', 'Decoder', 'Descodificador', 'Decodificador', 'Decoder')} vhs-teletext · Python 3.12`;
+  $('about').textContent = `TXT-DIRECT ${P ? P.version : ''} · Windows · ${tr('Décodeur', 'Decoder', 'Descodificador', 'Decodificador', 'Decoder', 'Decodificatore')} vhs-teletext · Python 3.12`;
 }
 function renderAll() {
   renderTabs(); renderSource(); renderRec(); renderFoot(); renderPages(); drawTT();
   $('outFolder').textContent = S.outFolder || '';
   setCheck('ckLive', S.liveDecode); setCheck('ckPreview', S.preview); setCheck('ckRaw', S.keepRaw);
   setCheck('ckSquash', S.makeSquash); setCheck('ckHTML', S.makeHTML); setCheck('ckPrecise', S.precise);
-  $('curFile').textContent = S.file || tr('Aucun fichier.', 'No file.', 'Nenhum ficheiro.', 'Ningún archivo.', 'Keine Datei.');
+  $('curFile').textContent = S.file || tr('Aucun fichier.', 'No file.', 'Nenhum ficheiro.', 'Ningún archivo.', 'Keine Datei.', 'Nessun file.');
   $('extract').disabled = !S.file || !S.file.endsWith('.vbi') || S.decoding || S.capturing;
   $('openHTML').disabled = !S.html;
-  $('decodeState').textContent = S.decoding ? tr(`Décodage en cours : ${S.store.packets} paquets.`, `Decoding: ${S.store.packets} packets.`, `A descodificar: ${S.store.packets} pacotes.`, `Decodificando: ${S.store.packets} paquetes.`, `Dekodierung: ${S.store.packets} Pakete.`) : '';
+  $('decodeState').textContent = S.decoding ? tr(`Décodage en cours : ${S.store.packets} paquets.`, `Decoding: ${S.store.packets} packets.`, `A descodificar: ${S.store.packets} pacotes.`, `Decodificando: ${S.store.packets} paquetes.`, `Dekodierung: ${S.store.packets} Pakete.`, `Decodifica in corso: ${S.store.packets} pacchetti.`) : '';
 }
 
 // Bande VBI : dernière image capturée, en niveaux de gris
@@ -780,7 +780,7 @@ window.addEventListener('message', async (e) => {
   setInterval(drawVBI, 200);
   setInterval(() => {                                   // horloge, mesures
     const d = new Date();
-    $('hDate').textContent = up(d.toLocaleDateString(['fr-FR', 'en-GB', 'pt-PT', 'es-ES', 'de-DE'][lang], { weekday: 'short', day: '2-digit', month: 'short' }).replace(/\./g, ''));
+    $('hDate').textContent = up(d.toLocaleDateString(['fr-FR', 'en-GB', 'pt-PT', 'es-ES', 'de-DE', 'it-IT'][lang], { weekday: 'short', day: '2-digit', month: 'short' }).replace(/\./g, ''));
     $('hTime').textContent = d.toLocaleTimeString('fr-FR');
     if (S.capturing) {
       S.samples.push([Date.now(), S.frames]);
@@ -791,10 +791,10 @@ window.addEventListener('message', async (e) => {
     }
     if (S.dec && S.decoding && !S.capturing) {
       $('progBar').style.display = 'block'; $('progBar').firstChild.style.width = `${Math.round((S.dec.progress || 0) * 100)}%`;
-      $('progText').textContent = tr(`Décodage : ${Math.round((S.dec.progress || 0) * 100)} %`, `Decoding: ${Math.round((S.dec.progress || 0) * 100)} %`, `Descodificação: ${Math.round((S.dec.progress || 0) * 100)} %`, `Decodificación: ${Math.round((S.dec.progress || 0) * 100)} %`, `Dekodierung: ${Math.round((S.dec.progress || 0) * 100)} %`);
+      $('progText').textContent = tr(`Décodage : ${Math.round((S.dec.progress || 0) * 100)} %`, `Decoding: ${Math.round((S.dec.progress || 0) * 100)} %`, `Descodificação: ${Math.round((S.dec.progress || 0) * 100)} %`, `Decodificación: ${Math.round((S.dec.progress || 0) * 100)} %`, `Dekodierung: ${Math.round((S.dec.progress || 0) * 100)} %`, `Decodifica: ${Math.round((S.dec.progress || 0) * 100)} %`);
     } else $('progBar').style.display = 'none';
     renderFoot();
-    if (S.tab === 'capture') $('decodeState').textContent = S.decoding ? tr(`Décodage en cours : ${S.store.packets} paquets.`, `Decoding: ${S.store.packets} packets.`, `A descodificar: ${S.store.packets} pacotes.`, `Decodificando: ${S.store.packets} paquetes.`, `Dekodierung: ${S.store.packets} Pakete.`) : '';
+    if (S.tab === 'capture') $('decodeState').textContent = S.decoding ? tr(`Décodage en cours : ${S.store.packets} paquets.`, `Decoding: ${S.store.packets} packets.`, `A descodificar: ${S.store.packets} pacotes.`, `Decodificando: ${S.store.packets} paquetes.`, `Dekodierung: ${S.store.packets} Pakete.`, `Decodifica in corso: ${S.store.packets} pacchetti.`) : '';
   }, 1000);
 })();
 
