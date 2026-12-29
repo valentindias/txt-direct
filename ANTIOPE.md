@@ -13,7 +13,10 @@ git switch antiope && git pull
 git merge main                      # 2. l'Antiope repart de main avec l'italien
 ```
 - `tr(...)` prend maintenant **6 textes** : fr, en, pt, es, de, it. Tout nouveau texte doit les avoir tous.
-- Même ordre dans `txt-inject`, qui a aussi sa branche `italien`.
+- `txt-inject` : déjà fait, l'italien est dans `main` et la 1.1 est publiée. Rien à y fusionner.
+- TXT-DIRECT se compile sur le Mac Mini. Proposition : sortir la **2.1.3** juste après l'étape 1, sans attendre l'Antiope.
+  Elle apporterait l'italien, le correctif du bouton « Grabar » et celui de la liste des captures de l'onglet MDT.
+  Fermer ensuite le ticket n° 1.
 - Demander l'accord de Valentin avant de publier une version.
 
 ## À faire, dans l'ordre
