@@ -1,10 +1,15 @@
 # Antiope — point de reprise (30 décembre 2026)
 
-Branche `antiope`. Décodeur en ligne de commande, **essayé seulement sur un signal de synthèse** : jamais sur une vraie
-cassette, pas encore dans l'app.
+Branche `antiope`. Décodeur en ligne de commande, **essayé sur de vraies cassettes** ; pas encore dans l'app.
 
-Mise à jour du 30/12/2026 : premier vrai signal Didon lu, sur une cassette France 3 (VGB100, 17 s) : 332 paquets, canaux
-410 et 063, une page très courte « FR3.NAT1 ». Toujours aucune vraie page Antiope (mise en page, couleurs).
+| Cassette (VGB100) | Durée | Paquets | Pages proposées | Sans octet manquant | 20 octets manquants au plus |
+|---|---|---|---|---|---|
+| TF1, 12 juillet 1984, V2000 | 10 min | 33 553 | 351 | 119 | 184 |
+| TF1, janvier 1987, VHS, environ 80 % de paquets perdus | 8 min | 23 295 | 191 | 36 | 89 |
+| France 3, « FR3.NAT1 » | 17 s | 388 | 1 | | |
+
+Voies de TF1 : 001 programmes, 004 Antiope Route, 007 Antiope Météo. Ces nombres comptent des doublons et quelques mélanges
+de pages. « Sans octet manquant » ne veut pas dire sans faute : il reste des lettres fausses, surtout sur la route.
 
 ## Langues : fait
 L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembre).
@@ -20,14 +25,15 @@ L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembr
      ZDFtext et RTP Texto ; les autres noms seulement sur des paquets fabriqués. RTBF et « tt-TV1 » ne sont pas dans la liste.
      Teletext Ltd n'est pas reconnu (nom trop général).
    - Reste « ANTIOPE », qui suppose le point 3. Normes C (NABTS) et D (JTES) laissées de côté.
-2. Essayer le décodeur sur une vraie capture `.vbi` d'Antiope (chaîne française des années 80). Les anciennes captures
-   du VGB100 conviennent : la ligne Antiope (10,5 à 62,1 µs) tient dans la fenêtre enregistrée.
+2. **Vraies captures : fait** (tableau ci-dessus). Reste à regrouper les doublons, séparer les pages mélangées et réduire
+   les lettres fausses. L'assemblage est lent : 3 à 5 min pour 10 min de cassette, avec 5 à 8 processus.
 3. Intégrer à l'app : détection automatique de la norme, affichage en direct, export.
 4. Émission d'Antiope dans TXT-INJECT ; `tests/antiope_signal.py` peut servir de base.
 
 ## Utiliser
 ```sh
-PYTHONPATH=vendor tt-venv/bin/python3 -m teletext.antiope capture.vbi dossier/   # .didon, .txt, index.html
+PYTHONPATH=vendor tt-venv/bin/python3 -m teletext.antiope capture.vbi dossier/   # .didon, .npz, .txt, index.html
+PYTHONPATH=vendor tt-venv/bin/python3 -m teletext.antiope dossier/capture.didon pages/  # sans relire le signal
 tests/antiope.sh                                                                 # essais, environ 30 s
 ```
 
@@ -35,15 +41,26 @@ tests/antiope.sh                                                                
 | Fichier | Rôle |
 |---|---|
 | `vendor/teletext/antiope.py` | signal → paquets Didon → articles → écran (texte et HTML) |
+| `vendor/teletext/didon_assembly.py` | reconstitue une page à partir de plusieurs réceptions incomplètes |
 | `tests/antiope.py`, `antiope_signal.py` | générateur de signal, règles du langage, dégradations, non-confusion avec le télétexte |
 
 ## Le format en bref
 - 6,203125 Mbit/s, 320 bits par ligne : `55 55 E7`, préfixe de 5 octets en Hamming 8/4 (voie sur 3, indice de
   continuité, format), puis 32 octets de données. Tous les octets ont une parité impaire, Hamming compris : le Viterbi s'en sert.
 - Page = « article » `SOH RS`, en-tête Hamming, codes vidéotex, `ETX EOT`.
-- Fichier `.didon` : 37 octets par paquet, dans l'ordre de réception.
+- Fichier `.didon` : 37 octets par paquet, dans l'ordre de réception. Le `.npz` voisin garde l'instant et le résidu de chaque paquet : sans lui,
+  pas d'assemblage.
+
+## Cassettes abîmées
+- **Vitesse** : chaque ligne est lue un peu plus vite ou plus lentement (souvent +0,15 à +0,6 %). Plusieurs horloges sont
+  essayées, puis suivies le long de la ligne. Sans cela, le décodeur glisse d'un bit (`E` lu `K`).
+- **Assemblage** : pour les voies qui perdent plus de 15 % des paquets. L'indice de continuité et l'heure donnent la place de
+  chaque paquet, les réceptions d'une même page sont alignées, puis chaque octet est voté.
+- Essai « abîmée » : 3 paquets sur 4 perdus, 12 pages exactes sur 12 avec 32 passages (8 sur 12 avec 24).
 
 ## Pièges
+- Ne pas décoder pendant une capture sur la même machine : des images VBI sont perdues.
+- Sur du télétexte ordinaire, quelques lignes passent encore pour des paquets Didon (18 pour 1 000 images au pire), sans donner de page.
 - N'apprendre la réponse du signal que sur les lignes qui ressemblent nettement à la synchro (`SURE`) : sinon du
   télétexte ordinaire finit par passer pour de l'Antiope. Un seuil sur le résidu seul empêche de lire un signal très propre.
 - Les messages en plusieurs étapes (octet Y14) ne sont pas assemblés. État latent ignoré, fond transparent montré en noir.

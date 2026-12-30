@@ -55,6 +55,45 @@ def noise(rng, frames):
     return np.clip(16 + rng.normal(0, 4, (frames * 36, 1440)), 1, 254).astype(np.uint8)
 
 
+def magazine(rng):
+    """Pages d'un même service : logo et mise en page communs, textes différents."""
+    words = 'le la de du un une et à sur pour dans avec film journal météo sport soir matin neige vent route série débat'.split()
+    out = {}
+    for n in range(1, 13):
+        c = at(0) + txt('ANTIOPE  1      12/01') + at(1) + [0x0e, 0x0e] + esc(0x46) + [0x20 + i * 5 % 32 for i in range(38)] + [0x0f, 0x0f]
+        c += at(2, 36) + esc(0x56) + txt(f' {n:02d} ')
+        for row in range(5, 21, 2):
+            line = ' '.join(rng.choice(words, 5))[:32]
+            c += at(row) + esc(0x43, 0x4d) + txt(f'{rng.integers(8, 24)}H{rng.integers(0, 60):02d}') + at(row, 8) + esc(0x46) + txt(line)
+        c += at(24, 8) + esc(0x40, 0x53) + txt(' SUITE PROGRAMME ')
+        out[f'{n:03d}'] = c
+    return out
+
+
+def damaged(folder, used, opts):
+    """Cassette abîmée : 3 lignes sur 4 perdues, vitesse variable. Aucune page n'est reçue entière."""
+    rng = np.random.default_rng(3)
+    sent = magazine(rng)
+    truth = {p: antiope.Screen({'page': p, 'Y21': 12, 'Y24': 7}, c).text() for p, c in sent.items()}
+    loop = [b for p, c in sent.items() for b in article(p, c, 12)]
+    pk = packets(loop * 32)
+    frames = -(-len(pk) // len(used))
+    vbi = noise(rng, frames)
+    where = (np.arange(frames)[:, None] * 36 + used).ravel()[:len(pk)]
+    keep = rng.random(len(pk)) >= 0.75
+    vbi[where[keep]] = signal(pk[keep], rng, **opts)
+    vbi.tofile(folder / 'abimee.vbi')
+    _, got, times, residual = antiope.read_vbi_timed(folder / 'abimee.vbi')
+    before = sum(antiope.Screen(h, b).text() == truth.get(n) for _, n, v, _, h, b in antiope.decode_packets(got).result())
+    found = {}
+    for _, n, _, _, h, b in antiope.decode_timed(got, times, residual).result():
+        found.setdefault(n, []).append(antiope.Screen(h, b).text())
+    good = sum(t in found.get(p, []) for p, t in truth.items())
+    print(f'abîmée     {len(pk)} paquets émis, {len(got)} lus ; pages exactes {good}/{len(truth)} (sans assemblage : {before}), '
+          f'{sum(map(len, found.values()))} pages proposées')
+    return good < 11
+
+
 def main(folder):
     language()
     sent = pages()
@@ -68,7 +107,7 @@ def main(folder):
     for name, copies, lost, wanted, opts in (
             ('propre', 2, 0, 12, dict(cutoff=5e6, noise=1)), ('vhs', 6, 0, 12, vhs), ('vhs-secam', 6, 0, 12, dict(vhs, secam=25)),
             ('pertes 5%', 12, 0.05, 12, vhs), ('mauvais', 12, 0, 12, dict(cutoff=2.1e6, noise=9)),
-            ('limite 1', 12, 0, 0, dict(cutoff=1.8e6, noise=9)), ('limite 2', 12, 0, 0, dict(cutoff=1.6e6, noise=12))):
+            ('horloge', 6, 0, 12, dict(vhs, clock=0.003)), ('limite 1', 12, 0, 0, dict(cutoff=1.8e6, noise=9)), ('limite 2', 12, 0, 0, dict(cutoff=1.6e6, noise=12))):
         rng = np.random.default_rng(1)
         pk = packets(loop * copies)
         frames = -(-len(pk) // len(used))
@@ -88,6 +127,7 @@ def main(folder):
         failed |= good < wanted
         if name == 'vhs':
             antiope.export(antiope.decode_packets(got), folder / 'html')
+    failed |= damaged(folder, used, dict(vhs, clock=0.003))
     # télétexte ordinaire (6,9375 Mbit/s, code 27) et bruit seul : rien ne doit être pris pour de l'Antiope
     rng = np.random.default_rng(2)
     vbi = noise(rng, 100)

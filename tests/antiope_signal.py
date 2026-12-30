@@ -36,13 +36,16 @@ def packets(stream, channel='07B'):
     return np.array(out, np.uint8)
 
 
-def signal(pk, rng, cutoff=2.6e6, noise=6.0, jitter=0.15, secam=0.0, rate=27e6, over=4, bitrate=6203125.0, sync=(0x55, 0x55, 0xe7)):
+def signal(pk, rng, cutoff=2.6e6, noise=6.0, jitter=0.15, secam=0.0, clock=0.0, rate=27e6, over=4, bitrate=6203125.0, sync=(0x55, 0x55, 0xe7)):
     """Lignes de 1440 points à partir de 9,78 µs ; données à 10,5 µs (UIT-R BT.653, système A)."""
     bits = np.unpackbits(np.c_[np.tile(np.array(sync, np.uint8), (len(pk), 1)), pk], axis=1, bitorder='little')
     n = 2048 * over
     t = np.arange(n) / (rate * over) - 5e-6 + 132 / 13.5e6
     start = 10.5e-6 + rng.normal(0, jitter, (len(pk), 1)) * 1e-6
-    k = np.floor((t[None] - start) * bitrate).astype(int)
+    # vitesse de la bande : un écart propre à chaque ligne, plus une lente variation le long de la ligne
+    speed = 1 + rng.normal(clock / 2, clock, (len(pk), 1)) if clock else 1.0
+    sway = clock * 8e-6 * np.sin(2 * np.pi * (t[None] - start) / 60e-6 + rng.uniform(0, 6.3, (len(pk), 1))) if clock else 0.0
+    k = np.floor(((t[None] - start) / speed + sway) * bitrate).astype(int)
     level = np.where((k >= 0) & (k < bits.shape[1]), np.take_along_axis(bits, k.clip(0, bits.shape[1] - 1), 1), 0) * 150.0
     f = np.fft.rfftfreq(n, 1 / (rate * over))
     y = np.fft.irfft(np.fft.rfft(level) * np.exp(-0.5 * (f / cutoff) ** 4) * np.exp(-1j * 0.25 * (f / cutoff) ** 3), n)

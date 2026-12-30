@@ -11,7 +11,8 @@
 #
 #     python -m teletext.antiope capture.vbi output-folder
 #
-# Packets are kept in a .didon file: 37 bytes each, in the order received.
+# Packets are kept in a .didon file: 37 bytes each, in the order received. The .npz file next to it holds the time and
+# the residual of each one: without it, the pages of a badly damaged tape cannot be assembled.
 
 import argparse
 import html
@@ -40,6 +41,8 @@ CARDS = {
 SURE = 0.8                      # likeness that ordinary teletext does not reach (0.77 at most in 6000 lines)
 LIKENESS = 0.75                 # likeness to run-in + framing code below which a line is not Didon
 SHORTEST = 8                    # data bytes always checked, so that a few bits are never enough to accept a line
+CLOCKS = 0.003, 0.006, 0.0015, 0.0045, 0.0075, -0.0015, -0.003     # speeds tried for each line, around the nominal one
+CLEAN = 0.15                    # residual under which a line is not worth another try
 REJECT = 0.36                   # residual above which a line is not Didon or not readable (ordinary teletext: 0.37 and more)
 
 ODD = np.array([bin(i).count('1') & 1 for i in range(256)], bool)
@@ -72,6 +75,20 @@ def sample_bits(cumulated, starts, width, count):
     f = edges - i
     v = cumulated[r, i] * (1 - f) + cumulated[r, i + 1] * f
     return (np.diff(v, axis=1) / width).astype(np.float32)
+
+
+KNOTS = np.maximum(0, 1 - np.abs(np.arange(NBITS + 1)[:, None] - np.linspace(0, NBITS, 9)) / (NBITS / 8))
+KNOTS[NBITS] = KNOTS[NBITS - 1]
+
+
+def sample_edges(cumulated, edges):
+    """Mean of each bit, given the samples where each one starts and ends."""
+    e = np.clip(edges, 0, cumulated.shape[1] - 1.001)
+    i = e.astype(int)
+    r = np.arange(len(cumulated))[:, None]
+    f = e - i
+    v = cumulated[r, i] * (1 - f) + cumulated[r, i + 1] * f
+    return (np.diff(v, axis=1) / np.maximum(np.diff(edges, axis=1), 1e-3)).astype(np.float32)
 
 
 def design(bits):
@@ -139,11 +156,14 @@ def fix_prefix(y, packets, h):
         packets[:, j] = HAMMING[np.argmin(errors, axis=0)]
 
 
-def useful_residual(error, packets):
-    """Residual of each line up to the end of its data: after a short packet the line goes back to black."""
+def data_end(packets):
+    """Last bit of the data: after a short packet the line goes back to black."""
     size = np.array(LENGTHS)[NIBBLE[packets[:, 4]]]
-    end = np.where(size > 32, NBITS - 4, np.minimum(24 + 8 * (5 + np.maximum(size, SHORTEST)), NBITS - 4))
-    keep = (np.arange(NBITS) >= 24) & (np.arange(NBITS) < end[:, None])
+    return np.where(size > 32, NBITS - 4, np.minimum(24 + 8 * (5 + np.maximum(size, SHORTEST)), NBITS - 4))
+
+
+def useful_residual(error, packets):
+    keep = (np.arange(NBITS) >= 24) & (np.arange(NBITS) < data_end(packets)[:, None])
     count = keep.sum(1)
     mean = (error * keep).sum(1) / count
     return np.sqrt((((error - mean[:, None]) ** 2) * keep).sum(1) / count)
@@ -186,14 +206,54 @@ class Demodulator(object):
         found = np.where(likeness > LIKENESS)[0]
         if not len(found):
             return found, np.zeros((0, SIZE), np.uint8)
-        x = sample_bits(cumulated[found], starts[found], self.width, NBITS)
+        cumulated, starts = cumulated[found], starts[found]
         sure = likeness[found] > SURE           # the response is only learnt from these
-        for _ in range(2):
-            packets, residual, z = self._run(x)
-            self._learn(packets, residual, z, sure)
+        edges = starts[:, None] + np.arange(NBITS + 1) * self.width
+        x = sample_edges(cumulated, edges)
         packets, residual, z = self._run(x)
+        self._try_clocks(cumulated, starts, sure, edges, packets, residual, z)
+        x = sample_edges(cumulated, edges)
+        for _ in range(2):
+            self._learn(packets, residual, z, sure)
+            packets, residual, z = self._run(x)
+        self._try_clocks(cumulated, starts, sure, edges, packets, residual, z)
+        for _ in range(4):
+            if not self._follow(cumulated, sure, edges, packets, residual, z):
+                break
         good = residual < np.where(sure, REJECT, REJECT - 0.06)
+        self.residual = residual[good]
         return found[good], packets[good]
+
+    def _improve(self, lines, cumulated, trial, edges, packets, residual, z):
+        """Keeps the trial positions of the bits where the line reads better."""
+        p, r, y = self._run(sample_edges(cumulated[lines], trial))
+        better = r < residual[lines] - 1e-3
+        k = lines[better]
+        edges[k], packets[k], residual[k], z[k] = trial[better], p[better], r[better], y[better]
+        return len(k)
+
+    def _try_clocks(self, cumulated, starts, sure, edges, packets, residual, z):
+        """A video recorder does not play every line at the same speed: one bit is lost along the line from 0.3 %.
+        Only for the lines that are surely Didon: with more freedom, ordinary teletext would end up fitting."""
+        for change in CLOCKS:
+            lines = np.where(sure & (residual > CLEAN))[0]
+            if len(lines):
+                trial = starts[lines, None] + np.arange(NBITS + 1) * self.width * (1 + change)
+                self._improve(lines, cumulated, trial, edges, packets, residual, z)
+
+    def _follow(self, cumulated, sure, edges, packets, residual, z):
+        """Follows the speed inside the lines: the bits read so far tell how early or late each part was sampled."""
+        lines = np.where(sure & (residual > CLEAN) & (residual < 0.55))[0]
+        if not len(lines):
+            return 0
+        expected = design(line_bits(packets[lines])) @ self.h[:-1] + self.h[-1]
+        bit = np.arange(NBITS)
+        used = (bit >= 6) & (bit < data_end(packets[lines])[:, None])
+        slope = np.gradient(expected, axis=1)[:, :, None] * KNOTS[None, :-1] * used[:, :, None]
+        m = slope.transpose(0, 2, 1) @ slope + np.eye(KNOTS.shape[1]) * 0.8
+        late = np.linalg.solve(m, (slope * (z[lines] - expected)[:, :, None]).sum(1)[:, :, None])[:, :, 0]
+        trial = edges[lines] - np.clip(late, -0.5, 0.5) @ KNOTS.T * self.width
+        return self._improve(lines, cumulated, trial, edges, packets, residual, z)
 
     def _run(self, x):
         lo, hi = np.percentile(x[:, 4:-4], (4, 96), axis=1)
@@ -230,22 +290,33 @@ def _chunk(args):
     path, card, first, count = args
     rate, length, lines, start_range = CARDS[card]
     raw = np.memmap(path, np.uint8, 'r', offset=first * lines * length, shape=(count * lines, length))
-    index, packets = Demodulator(rate, start_range).decode(raw)
-    return Counter((index % lines).tolist()), packets
+    d = Demodulator(rate, start_range)
+    index, packets = d.decode(raw)
+    residual = d.residual if len(index) else np.zeros(0)
+    return Counter((index % lines).tolist()), packets, first + index / lines, residual
 
 
-def read_vbi(path, card='cx231xx', jobs=None, frames_per_chunk=100, progress=None):
+def read_vbi(path, *args, **kwargs):
+    return read_vbi_timed(path, *args, **kwargs)[:2]
+
+
+def read_vbi_timed(path, card='cx231xx', jobs=None, frames_per_chunk=100, progress=None):
+    """Lines used, packets, time of each one (in frames), and its residual."""
     _, length, lines, _ = CARDS[card]
     frames = pathlib.Path(path).stat().st_size // (length * lines)
     tasks = [(str(path), card, f, min(frames_per_chunk, frames - f)) for f in range(0, frames, frames_per_chunk)]
-    used, packets = Counter(), []
+    used, packets, times, residuals = Counter(), [], [], []
     with multiprocessing.get_context('spawn').Pool(jobs) as pool:
-        for i, (rows, p) in enumerate(pool.imap(_chunk, tasks)):
+        for i, (rows, p, t, r) in enumerate(pool.imap(_chunk, tasks)):
             used += rows
             packets.append(p)
+            times.append(t)
+            residuals.append(r)
             if progress:
                 progress(i + 1, len(tasks))
-    return used, np.concatenate(packets) if packets else np.zeros((0, SIZE), np.uint8)
+    if not packets:
+        return used, np.zeros((0, SIZE), np.uint8), np.zeros(0), np.zeros(0)
+    return used, np.concatenate(packets), np.concatenate(times), np.concatenate(residuals)
 
 
 # ------------------------------------------------------------------ packets -> articles
@@ -582,6 +653,51 @@ def decode_packets(packets):
     return pages
 
 
+class Assembled(object):
+    """Pages of a damaged tape, rebuilt from several incomplete receptions (see didon_assembly.py)."""
+
+    def __init__(self, pages, articles):
+        self.pages, self.articles = pages, articles
+
+    def result(self):
+        yield from self.pages.result()
+        for channel, found in self.articles.items():
+            versions = Counter()
+            for page, passages, _, copies in found:
+                bodies = [np.array([b if b < 0 or ODD[b] else b | 0x80 for b in c[2:].tolist()]) for c in copies]
+                headers = [h for h in map(read_header, bodies) if h]
+                own = read_header(bodies[0])
+                # number most often read among the copies; 'XXX' if none is readable
+                number = Counter(h['page'] for h, _ in headers).most_common(1)[0][0] if headers else 'XXX'
+                header, start = own or (headers[0] if headers else ({'link': 8}, 10))
+                versions[number] += 1
+                yield channel, number, versions[number], passages, {**header, 'page': number}, bodies[0][start:]
+
+
+def decode_timed(packets, times, residual, jobs=None, max_loss=0.15):
+    """Like decode_packets, but the channels that lost more than max_loss of their packets are assembled."""
+    from . import didon_assembly
+    prefix = NIBBLE[packets[:, :4]]
+    address = np.where((prefix >= 0).all(1), prefix[:, 0] * 256 + prefix[:, 1] * 16 + prefix[:, 2], -1)
+    damaged, articles_found = np.zeros(len(packets), bool), {}
+    for channel in np.unique(address[address >= 0]):
+        k = np.where((address == channel) & (NIBBLE[packets[:, 4]] >= 0))[0]
+        if len(k) < 200:
+            continue
+        part = packets[k], times[k], residual[k]
+        # messages of one or two packets, repeated all the time, are received whole even with heavy losses
+        streams = channels(packets[k])
+        bodies = [body for stream in streams.values() for _, body in articles(stream)]
+        if bodies and np.mean([(body >= 0).all() for body in bodies]) > 0.5 and len(bodies) > len(k) / 20:
+            continue
+        if didon_assembly.Stream(*part).loss > max_loss:
+            found = didon_assembly.assemble(*part, jobs=jobs)
+            if found:
+                damaged[address == channel] = True
+                articles_found['%03X' % channel] = found
+    return Assembled(decode_packets(packets[~damaged]), articles_found)
+
+
 def export(pages, folder):
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -614,13 +730,21 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if a.input.endswith('.didon'):
         packets = np.fromfile(a.input, np.uint8).reshape(-1, SIZE)
+        extra = pathlib.Path(a.input).with_suffix('.npz')
+        timed = np.load(extra) if extra.exists() else None
     else:
-        used, packets = read_vbi(a.input, a.card, a.jobs, progress=lambda i, n: print(f'\r{i}/{n}', end='', file=sys.stderr))
+        used, packets, times, residual = read_vbi_timed(a.input, a.card, a.jobs, progress=lambda i, n: print(f'\r{i}/{n}', end='', file=sys.stderr))
         packets.tofile(out / (pathlib.Path(a.input).stem + '.didon'))
+        timed = dict(times=times, residual=residual)
+        np.savez_compressed(out / (pathlib.Path(a.input).stem + '.npz'), **timed)
         print('\nlignes :', dict(sorted(used.items())))
     seen = Counter('%X%X%X' % tuple(n) for n in NIBBLE[packets[:, :3]])
     print(len(packets), 'paquets Didon ; canaux :', dict(seen.most_common(6)))
-    print(export(decode_packets(packets), out), 'pages')
+    if timed is None:
+        pages = decode_packets(packets)
+    else:
+        pages = decode_timed(packets, timed['times'], timed['residual'], a.jobs)
+    print(export(pages, out), 'pages')
 
 
 if __name__ == '__main__':
