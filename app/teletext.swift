@@ -258,7 +258,16 @@ struct TTPageData {
     var national: Int
 }
 
+/// Services de la norme B (WST) reconnus par leur nom dans l'en-tête des pages ou le paquet 8/30 : texte cherché
+/// (en capitales) → nom affiché. Même liste dans windows/app/teletext.js.
+let ttServices: [(String, String)] = [
+    ("CEEFAX", "CEEFAX"), ("ORACLE", "ORACLE"), ("4-TEL", "4-TEL"), ("AERTEL", "AERTEL"),
+    ("TELETEKST", "TELETEKST"), ("VIDEOTEXT", "VIDEOTEXT"), ("ARDTEXT", "ARDTEXT"), ("ZDFTEXT", "ZDFTEXT"),
+    ("RTPTEXTO", "RTP TEXTO"), ("TELEVIDEO", "TELEVIDEO"),
+]
+
 struct TTBroadcastInfo: Equatable {
+    var service: String?   // service reconnu (CEEFAX, ORACLE…)
     var status: String?    // texte d'état diffusé en paquet 8/30 (souvent la chaîne ou l'émission)
     var date: Date?        // date et heure de diffusion (paquet 8/30 format 1)
     var hasTime = false
@@ -272,6 +281,7 @@ final class TeletextStore: @unchecked Sendable {
     private var current: [Int: TTSubPage] = [:]           // magazine → page en cours de réception
     private var pending = [UInt8]()
     private let status = Votes()
+    private var serviceVotes: [String: Int] = [:]
     private var dayVotes: [Int: Int] = [:]
     private var minuteVotes: [Int: Int] = [:]
     private var _version = 0
@@ -306,6 +316,7 @@ final class TeletextStore: @unchecked Sendable {
         let row = (a >> 3) | (b << 1)
         switch row {
         case 0:
+            findService(p[(o + 10)..<(o + 42)])
             var h = [Int]()
             for i in 2...9 { h.append(ham(p[o + i])) }
             guard !h.contains(-1) else { if let prev = current[mag] { close(prev) }; current[mag] = nil; return }
@@ -380,11 +391,18 @@ final class TeletextStore: @unchecked Sendable {
         return found
     }
 
+    /// Cherche un nom de service connu dans un texte reçu (parité fausse : caractère ignoré, donc nom non reconnu).
+    private func findService(_ bytes: ArraySlice<UInt8>) {
+        let s = String(decoding: bytes.map { oddParity($0) && $0 & 0x7F >= 0x20 ? $0 & 0x7F : 0x20 }, as: UTF8.self).uppercased()
+        for (text, name) in ttServices where s.contains(text) { serviceVotes[name, default: 0] += 1 }
+    }
+
     /// Paquet 8/30 : texte d'état et, en format 1, date (jour julien modifié) et heure UTC de diffusion.
     private func parse830(_ p: [UInt8], _ o: Int) {
         let dc = ham(p[o + 2])
         guard dc >= 0 else { return }
         status.add(p[(o + 22)..<(o + 42)])
+        findService(p[(o + 22)..<(o + 42)])
         guard dc >> 1 == 0 else { return }
         let b = (12...17).map { Int(p[o + $0]) }
         let nibbles = [b[0] & 15, b[1] >> 4, b[1] & 15, b[2] >> 4, b[2] & 15,
@@ -433,6 +451,9 @@ final class TeletextStore: @unchecked Sendable {
     func broadcast() -> TTBroadcastInfo {
         lock.lock(); defer { lock.unlock() }
         var info = TTBroadcastInfo()
+        // le plus lu, à partir de 2 lectures ; à égalité, l'ordre de la liste
+        var most = 1
+        for (_, name) in ttServices { if let n = serviceVotes[name], n > most { most = n; info.service = name } }
         if status.count >= 3 {
             let s = String(status.result().map { $0 < 0x20 ? " " : ttCharacter($0, national: 0) })
                 .trimmingCharacters(in: .whitespaces)

@@ -173,12 +173,20 @@ class SubPage {
   }
 }
 
+/** Services de la norme B (WST) reconnus par leur nom dans l'en-tête des pages ou le paquet 8/30 : texte cherché
+ *  (en capitales) → nom affiché. Même liste dans app/teletext.swift. */
+const SERVICES = [
+  ['CEEFAX', 'CEEFAX'], ['ORACLE', 'ORACLE'], ['4-TEL', '4-TEL'], ['AERTEL', 'AERTEL'],
+  ['TELETEKST', 'TELETEKST'], ['VIDEOTEXT', 'VIDEOTEXT'], ['ARDTEXT', 'ARDTEXT'], ['ZDFTEXT', 'ZDFTEXT'],
+  ['RTPTEXTO', 'RTP TEXTO'], ['TELEVIDEO', 'TELEVIDEO'],
+];
+
 /** Reçoit le flux t42 (42 octets par paquet) en continu et reconstitue les pages. */
 class TeletextStore {
   constructor(minSeen = 2) {
     this.minSeen = minSeen; this.subpages = new Map(); this.current = new Map(); this.pending = new Uint8Array(0);
     this.status = new Votes(); this.dayVotes = new Map(); this.minuteVotes = new Map(); this.version = 0; this.packets = 0;
-    this.serial = 0; this.openPages = new Set();
+    this.serial = 0; this.openPages = new Set(); this.serviceVotes = new Map();
   }
   closeSub(sp) { if (!sp.tx.size) return; sp.transmissions++; sp.closeTransmission(++this.serial); this.openPages.delete(sp); }
   /** Range les diffusions encore ouvertes, pour que l'affichage les prenne en compte. */
@@ -198,6 +206,7 @@ class TeletextStore {
     const mag = (a & 7) === 0 ? 8 : (a & 7);
     const row = (a >> 3) | (b << 1);
     if (row === 0) {
+      this.findService(p.subarray(o + 10, o + 42));
       const h = [];
       for (let i = 2; i <= 9; i++) h.push(ham(p[o + i]));
       const prev = this.current.get(mag);
@@ -245,11 +254,17 @@ class TeletextStore {
     }
     return null;
   }
+  /** Cherche un nom de service connu dans un texte reçu (parité fausse : caractère ignoré, donc nom non reconnu). */
+  findService(bytes) {
+    const s = Array.from(bytes, (b) => (PARITY[b] && (b & 0x7F) >= 0x20 ? String.fromCharCode(b & 0x7F) : ' ')).join('').toUpperCase();
+    for (const [text, name] of SERVICES) if (s.includes(text)) this.serviceVotes.set(name, (this.serviceVotes.get(name) || 0) + 1);
+  }
   /** Paquet 8/30 : texte d'état et, en format 1, date (jour julien modifié) et heure UTC. */
   parse830(p, o) {
     const dc = ham(p[o + 2]);
     if (dc < 0) return;
     this.status.add(p.slice(o + 22, o + 42));
+    this.findService(p.subarray(o + 22, o + 42));
     if (dc >> 1 !== 0) return;
     const b = [12, 13, 14, 15, 16, 17].map((i) => p[o + i]);
     const nib = [b[0] & 15, b[1] >> 4, b[1] & 15, b[2] >> 4, b[2] & 15, b[3] >> 4, b[3] & 15, b[4] >> 4, b[4] & 15];
@@ -289,7 +304,10 @@ class TeletextStore {
     return { rows, national: sp.national };
   }
   broadcast() {
-    const info = { status: null, date: null, hasTime: false };
+    const info = { service: null, status: null, date: null, hasTime: false };
+    // le plus lu, à partir de 2 lectures ; à égalité, l'ordre de la liste
+    let most = 1;
+    for (const [, name] of SERVICES) { const v = this.serviceVotes.get(name); if (v > most) { most = v; info.service = name; } }
     if (this.status.count >= 3) {
       const s = Array.from(this.status.result(), (c) => (c < 0x20 ? ' ' : ttChar(c, 0))).join('').trim();
       if (s.length >= 2) info.status = s;

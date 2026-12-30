@@ -1,33 +1,22 @@
-# Antiope — point de reprise (29 décembre 2026)
+# Antiope — point de reprise (30 décembre 2026)
 
 Branche `antiope`. Décodeur en ligne de commande, **essayé seulement sur un signal de synthèse** : jamais sur une vraie
 cassette, pas encore dans l'app.
 
-## AVANT TOUT : intégrer les langues, ensuite seulement l'Antiope
-L'italien (6e langue) est dans la branche `italien`, à intégrer à `main` **avant** cette branche. Il modifie presque tous
-les textes de `app/`, `windows/app/` et `mdt-panel/` : commencer l'affichage de la norme sans lui créerait des conflits.
-```sh
-git fetch && git switch main && git pull
-git merge origin/italien            # 1. les langues ; vérifier l'app, puis git push
-git switch antiope && git pull
-git merge main                      # 2. l'Antiope repart de main avec l'italien
-```
-- `tr(...)` prend maintenant **6 textes** : fr, en, pt, es, de, it. Tout nouveau texte doit les avoir tous.
-- `txt-inject` : déjà fait, l'italien est dans `main` et la 1.1 est publiée. Rien à y fusionner.
-- TXT-DIRECT se compile sur le Mac Mini. Proposition : sortir la **2.1.3** juste après l'étape 1, sans attendre l'Antiope.
-  Elle apporterait l'italien, le correctif du bouton « Grabar » et celui de la liste des captures de l'onglet MDT.
-  Fermer ensuite le ticket n° 1.
-- Demander l'accord de Valentin avant de publier une version.
+## Langues : fait
+L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembre).
+- `tr(...)` et `say(...)` (Windows, Linux) prennent **6 textes** : fr, en, pt, es, de, it. Tout nouveau texte doit les avoir tous.
+- Corrigé dans `main` : le journal Windows/Linux n'avait pas l'italien et affichait « undefined » à chaque ligne.
+- **2.1.3 à sortir depuis `main`, sur le Mac Mini, sans attendre l'Antiope** : italien, bouton « Grabar », liste des captures
+  de l'onglet MDT. Fermer ensuite le ticket n° 1. Demander l'accord de Valentin avant de publier.
 
 ## À faire, dans l'ordre
-1. **Barre du haut de TXT-DIRECT, à gauche de l'heure : afficher la norme reçue, puis le service s'il est reconnu**
-   (présentation validée par Valentin) :
-   `TÉLÉTEXTE · CEEFAX   MAR 29 DEC 09:15:00` / `ANTIOPE   MAR 29 DEC 09:15:00`
-   - Norme seule si le service n'est pas reconnu. « ANTIOPE » suppose le point 3.
-   - Ceefax, Oracle, Teletext Ltd, 4-Tel, Videotext, Teletekst sont des services de la norme B (WST), pas des normes.
-     Nom à chercher dans l'en-tête des pages (rangée 0) ou le paquet 8/30.
-   - Normes C (NABTS) et D (JTES) laissées de côté : surtout du 525 lignes, que l'app ne capture pas.
-   - Mac (`app/ui.swift`, `app/main.swift`), puis Windows et Linux (`windows/app/`), dans les 6 langues.
+1. **Norme reçue à gauche de l'heure : fait** (Mac, Windows, Linux) pour le télétexte, `TELETEXTE · CEEFAX`.
+   - Norme seule si le service n'est pas reconnu ; rien tant qu'aucune page n'est reçue. Essai : `tests/service.sh`.
+   - Services : liste `ttServices` (`app/teletext.swift`), à garder identique à `SERVICES` (`windows/app/teletext.js`).
+     Noms cherchés dans l'en-tête des pages et le paquet 8/30, 2 lectures au moins. Essayé seulement sur des paquets
+     fabriqués : vérifier les noms sur de vraies captures. Teletext Ltd n'est pas reconnu (nom trop général).
+   - Reste « ANTIOPE », qui suppose le point 3. Normes C (NABTS) et D (JTES) laissées de côté.
 2. Essayer le décodeur sur une vraie capture `.vbi` d'Antiope (chaîne française des années 80). Les anciennes captures
    du VGB100 conviennent : la ligne Antiope (10,5 à 62,1 µs) tient dans la fenêtre enregistrée.
 3. Intégrer à l'app : détection automatique de la norme, affichage en direct, export.

@@ -473,6 +473,12 @@ function resetTeletext(store) {
   S.store = store; S.pages = []; S.lastVersion = -1; S.sub = 0; S.entry = ''; S.userChose = false;
   S.page = pref('startPage', 0x100);
 }
+/** Norme reçue, puis service s'il est reconnu : « TELETEXTE · CEEFAX ». Rien tant qu'aucune page n'est reçue. */
+function renderNorm() {
+  const norm = up(tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext', 'Teletext'));
+  const s = S.store.broadcast().service;
+  $('hNorm').textContent = !S.pages.length ? '' : s && s !== norm ? `${norm} · ${s}` : norm;
+}
 function currentInfo() { return S.pages.find((p) => p.page === S.page); }
 function refreshTeletext() {
   if (S.store.version === S.lastVersion) return;
@@ -780,6 +786,7 @@ window.addEventListener('message', async (e) => {
   setInterval(drawVBI, 200);
   setInterval(() => {                                   // horloge, mesures
     const d = new Date();
+    renderNorm();
     $('hDate').textContent = up(d.toLocaleDateString(['fr-FR', 'en-GB', 'pt-PT', 'es-ES', 'de-DE', 'it-IT'][lang], { weekday: 'short', day: '2-digit', month: 'short' }).replace(/\./g, ''));
     $('hTime').textContent = d.toLocaleTimeString('fr-FR');
     if (S.capturing) {

@@ -1011,6 +1011,9 @@ struct TTHeaderBar: View {
                     TTText("  " + m.sourceStd, size: 18, color: m.sourceStd == "SECAM" ? TT.magenta : TT.green)
                 }
                 Spacer()
+                if let s = standard {
+                    TTText(s + "   ", size: 18, color: TT.cyan).lineLimit(1)
+                }
                 TTText(ttHeaderDate(tl.date) + " ", size: 18)
                 TTText(ttHeaderTime(tl.date), size: 18, color: TT.yellow)
             }
@@ -1019,6 +1022,13 @@ struct TTHeaderBar: View {
             .background(TT.black)
             .overlay(alignment: .bottom) { Rectangle().fill(TT.blue).frame(height: 3) }
         }
+    }
+    /// Norme reçue, puis service s'il est reconnu : « TELETEXTE · CEEFAX ». Rien tant qu'aucune page n'est reçue.
+    var standard: String? {
+        guard !m.ttPages.isEmpty else { return nil }
+        let norm = ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext"))
+        guard let s = m.ttBroadcast.service, s != norm else { return norm }
+        return norm + " · " + s
     }
     var requested: String {
         "P" + (m.ttEntry.isEmpty ? String(format: "%03X", m.ttPage) : m.ttEntry.padding(toLength: 3, withPad: "-", startingAt: 0))
