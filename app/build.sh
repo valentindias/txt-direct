@@ -4,7 +4,7 @@ set -e
 cd "${0:A:h}"
 APP="build/TXT-DIRECT.app"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
-swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macos14 -o "$APP/Contents/MacOS/TXTDirect" main.swift teletext.swift htmlexport.swift ui.swift live.swift ndi.swift mdtpanel.swift
+swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macos14 -o "$APP/Contents/MacOS/TXTDirect" main.swift teletext.swift htmlexport.swift ui.swift live.swift ndi.swift mdtpanel.swift antiope.swift
 cp ../teletext-web/bedstead.otf "$APP/Contents/Resources/"
 # Rendu HTML « téléviseur » et décodeur vhs-teletext embarqués : l'app ne dépend plus de ~/vm/vgb100.
 # Le décodeur tourne avec un Python 3.13 autonome embarqué (python-build-standalone, ../python-standalone/python) :
@@ -26,6 +26,14 @@ PY="$D/python/bin/python3.13"
 PYTHONPATH="$D/site-packages" PYTHONDONTWRITEBYTECODE=1 exec "$PY" -s -c 'import sys; from teletext.cli.teletext import teletext; sys.argv[0]="teletext"; teletext()' "$@"
 TT
 chmod +x "$APP/Contents/Resources/decoder/teletext"
+# Décodeur Antiope : pris dans vendor/ (il n'est pas dans tt-venv)
+cp ../vendor/teletext/antiope.py ../vendor/teletext/didon_assembly.py "$APP/Contents/Resources/decoder/site-packages/teletext/"
+cat > "$APP/Contents/Resources/decoder/antiope" <<'TT'
+#!/bin/sh
+D="$(cd "$(dirname "$0")" && pwd)"
+PYTHONPATH="$D/site-packages" PYTHONDONTWRITEBYTECODE=1 VECLIB_MAXIMUM_THREADS=1 exec "$D/python/bin/python3.13" -s -m teletext.antiope "$@"
+TT
+chmod +x "$APP/Contents/Resources/decoder/antiope"
 # Bibliothèque NDI (runtime NDI 6, partie arm64 seulement) chargée par ndi.swift
 NDILIB="/Library/NDI SDK for Apple/lib/macOS/libndi.dylib"
 if [ -f "$NDILIB" ]; then

@@ -16,9 +16,13 @@
 
 import argparse
 import html
+import json
 import multiprocessing
+import os
 import pathlib
+import re
 import shutil
+import signal
 import sys
 import unicodedata
 from collections import Counter, defaultdict
@@ -314,6 +318,8 @@ def read_vbi_timed(path, card='cx231xx', jobs=None, frames_per_chunk=100, progre
             residuals.append(r)
             if progress:
                 progress(i + 1, len(tasks))
+        pool.close()
+        pool.join()
     if not packets:
         return used, np.zeros((0, SIZE), np.uint8), np.zeros(0), np.zeros(0)
     return used, np.concatenate(packets), np.concatenate(times), np.concatenate(residuals)
@@ -674,16 +680,19 @@ class Assembled(object):
                 yield channel, number, versions[number], passages, {**header, 'page': number}, bodies[0][start:]
 
 
-def decode_timed(packets, times, residual, jobs=None, max_loss=0.15):
+def decode_timed(packets, times, residual, jobs=None, max_loss=0.15, progress=None):
     """Like decode_packets, but the channels that lost more than max_loss of their packets are assembled."""
     from . import didon_assembly
     prefix = NIBBLE[packets[:, :4]]
     address = np.where((prefix >= 0).all(1), prefix[:, 0] * 256 + prefix[:, 1] * 16 + prefix[:, 2], -1)
-    damaged, articles_found = np.zeros(len(packets), bool), {}
+    damaged, articles_found, done = np.zeros(len(packets), bool), {}, 0
+    total = max(1, int((address >= 0).sum()))
     for channel in np.unique(address[address >= 0]):
         k = np.where((address == channel) & (NIBBLE[packets[:, 4]] >= 0))[0]
+        first, done = done, done + int((address == channel).sum())
         if len(k) < 200:
             continue
+        step = (lambda x: progress((first + x * (done - first)) / total)) if progress else None
         part = packets[k], times[k], residual[k]
         # messages of one or two packets, repeated all the time, are received whole even with heavy losses
         streams = channels(packets[k])
@@ -691,41 +700,118 @@ def decode_timed(packets, times, residual, jobs=None, max_loss=0.15):
         if bodies and np.mean([(body >= 0).all() for body in bodies]) > 0.5 and len(bodies) > len(k) / 20:
             continue
         if didon_assembly.Stream(*part).loss > max_loss:
-            found = didon_assembly.assemble(*part, jobs=jobs)
+            found = didon_assembly.assemble(*part, jobs=jobs, progress=step)
             if found:
                 damaged[address == channel] = True
                 articles_found['%03X' % channel] = found
     return Assembled(decode_packets(packets[~damaged]), articles_found)
 
 
-def export(pages, folder):
+PROBE_FRAMES, PROBE_PACKETS = 100, 20       # an Antiope page channel sends far more than 20 full packets in 100 frames
+
+
+def _probe(args):
+    """Full packets of the busiest channel. Network labels (short packets) and ordinary teletext do not count."""
+    packets = _chunk(args)[1]
+    prefix = NIBBLE[packets[:, :5]]
+    prefix = prefix[(prefix >= 0).all(1)]
+    full = Counter('%X%X%X' % tuple(n[:3]) for n in prefix if LENGTHS[n[4]] == 32)
+    return max(full.values(), default=0)
+
+
+def probe(path, card='cx231xx', jobs=None, last=False):
+    """Does this capture carry Antiope pages? Reads its last frames, or samples spread over the whole file."""
+    _, length, lines, _ = CARDS[card]
+    frames = pathlib.Path(path).stat().st_size // (length * lines)
+    count = min(PROBE_FRAMES, frames)
+    if not count:
+        return False
+    if last:
+        return _probe((str(path), card, frames - count, count)) >= PROBE_PACKETS
+    spots = np.unique(np.linspace(0, frames - count, int(np.clip(frames / 1500, 8, 80))).astype(int))
+    jobs = min(jobs or 4, len(spots))
+    tasks, found = [(str(path), card, int(f), count) for f in spots], False
+    with multiprocessing.get_context('spawn').Pool(jobs) as pool:
+        for i in range(jobs):           # spots far from each other first
+            if not found:
+                found = any(n >= PROBE_PACKETS for n in pool.map(_probe, tasks[i::jobs]))
+        pool.close()
+        pool.join()
+    return found
+
+
+def cells_json(screen):
+    """Rows as [characters, foregrounds, backgrounds, flags], a double-size character being on its upper left cell.
+    Flags, in hexadecimal: 1 mosaic, 2 separated, 4 flash, 8 conceal, 10 tall, 20 wide, 40 covered, 80 underlined."""
+    grid = [[[' ', c.fg, c.bg, 0x40 if c.covered else 0] for c in row] for row in screen.cells]
+    for r, row in enumerate(screen.cells):
+        for k, c in enumerate(row):
+            if c.covered:
+                continue
+            flags = 4 * c.flash | 8 * c.conceal | 0x10 * c.tall | 0x20 * c.wide
+            flags |= 1 if c.mosaic else 0
+            flags |= (2 if c.mosaic else 0x80) if c.lined else 0
+            if c.tall:
+                grid[r][k][3] = 0x40
+            grid[r - c.tall][k] = [chr(c.mosaic) if c.mosaic else c.char, c.fg, c.bg, flags]
+    return [[''.join(c[0] for c in row), ''.join(str(c[1]) for c in row), ''.join(str(c[2]) for c in row),
+             ''.join('%02x' % c[3] for c in row)] for row in grid]
+
+
+def export(pages, folder, name='capture'):
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    parts, count = [], 0
+    parts, services, names = [], {}, defaultdict(Counter)
     for channel, number, version, copies, header, body in pages.result():
         screen = Screen(header, body)
         lost = int((body < 0).sum())
-        name = f'{channel}-{number}-{version}'
-        (folder / f'{name}.txt').write_text('\n'.join(screen.text()) + '\n', encoding='utf-8')
+        file = f'{channel}-{number}-{version}'
+        text = screen.text()
+        (folder / f'{file}.txt').write_text('\n'.join(text) + '\n', encoding='utf-8')
         parts.append(f'<section>Canal {channel}, page {number}, version {version} — {copies} réceptions, '
                      f'{lost} octets perdus{screen.html()}</section>')
-        count += 1
-    for font in (pathlib.Path(__file__).parents[2] / 'teletext-web', pathlib.Path(__file__).parents[2]):
+        label = text[0].strip(' @\ufffd')
+        if re.fullmatch(r"[A-Z0-9][A-Z0-9 .'-]{3,24}", label):       # service row, without reading errors as far as can be told
+            names[channel][re.sub(' +', ' ', label)] += 2 if number in ('000', '200') else 1
+        services.setdefault(channel, []).append(dict(page=number, version=version, copies=copies, lost=lost, rows=cells_json(screen)))
+    for font in (pathlib.Path(__file__).parents[2] / 'teletext-web', pathlib.Path(__file__).parents[2],
+                 pathlib.Path(__file__).parents[3] / 'teletext-web'):
         if (font / 'bedstead.otf').exists():
             shutil.copy(font / 'bedstead.otf', folder)
             break
     (folder / 'index.html').write_text(f'<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><title>Antiope</title><style>{STYLE}</style>'
                                        f'<main>{"".join(parts)}</main></html>', encoding='utf-8')
-    return count
+    (folder / f'{name}-antiope.json').write_text(json.dumps({'format': 'antiope', 'services': [
+        dict(channel=c, name=next((n for n, k in names[c].most_common(1) if k > 1), ''), pages=p) for c, p in services.items()]},
+        ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    return len(parts)
+
+
+def stop(*_):
+    """Cancelled by the application: the worker processes are stopped too."""
+    for p in multiprocessing.active_children():
+        p.kill()
+    os._exit(143)
 
 
 def main():
     ap = argparse.ArgumentParser(description='Antiope (Didon) decoder for raw VBI captures')
     ap.add_argument('input', help='.vbi capture, or .didon packets')
-    ap.add_argument('output', help='output folder')
+    ap.add_argument('output', nargs='?', help='output folder')
+    ap.add_argument('--probe', choices=('all', 'last'), help='only tell whether the capture carries Antiope pages')
+    ap.add_argument('--progress', action='store_true', help='print "PROGRESS fraction" lines')
     ap.add_argument('-c', '--card', choices=CARDS, default='cx231xx')
     ap.add_argument('-j', '--jobs', type=int)
     a = ap.parse_args()
+    signal.signal(signal.SIGTERM, stop)
+    if a.probe:
+        print('ANTIOPE', int(probe(a.input, a.card, a.jobs, a.probe == 'last')))
+        return
+    if not a.output:
+        ap.error('output folder missing')
+    def step(x):
+        if a.progress:
+            print('PROGRESS %.3f' % x, flush=True)
     out = pathlib.Path(a.output)
     out.mkdir(parents=True, exist_ok=True)
     if a.input.endswith('.didon'):
@@ -733,7 +819,7 @@ def main():
         extra = pathlib.Path(a.input).with_suffix('.npz')
         timed = np.load(extra) if extra.exists() else None
     else:
-        used, packets, times, residual = read_vbi_timed(a.input, a.card, a.jobs, progress=lambda i, n: print(f'\r{i}/{n}', end='', file=sys.stderr))
+        used, packets, times, residual = read_vbi_timed(a.input, a.card, a.jobs, progress=lambda i, n: step(i / n * 0.35) if a.progress else print(f'\r{i}/{n}', end='', file=sys.stderr))
         packets.tofile(out / (pathlib.Path(a.input).stem + '.didon'))
         timed = dict(times=times, residual=residual)
         np.savez_compressed(out / (pathlib.Path(a.input).stem + '.npz'), **timed)
@@ -743,8 +829,8 @@ def main():
     if timed is None:
         pages = decode_packets(packets)
     else:
-        pages = decode_timed(packets, timed['times'], timed['residual'], a.jobs)
-    print(export(pages, out), 'pages')
+        pages = decode_timed(packets, timed['times'], timed['residual'], a.jobs, progress=lambda x: step(0.35 + 0.63 * x))
+    print(export(pages, out, pathlib.Path(a.input).stem), 'pages')
 
 
 if __name__ == '__main__':

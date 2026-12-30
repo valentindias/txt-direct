@@ -208,15 +208,16 @@ def same(a, b):
     return both.sum() > 0.3 * n and (x == y)[both].mean() > 0.72
 
 
-def assemble(packets, times, residual, jobs=None, min_passages=3, max_lost=0.4):
+def assemble(packets, times, residual, jobs=None, min_passages=3, max_lost=0.4, progress=None):
     """Distinct articles of a channel, best first: lists [bytes from SOH, passages, share lost, all the copies]."""
     stream = Stream(packets, times, residual)
     starts = stream.starts()
     starts = starts[::max(1, -(-len(starts) // MOST_STARTS))]
-    jobs = jobs or multiprocessing.cpu_count()
+    jobs = max(1, min(jobs or multiprocessing.cpu_count(), len(starts)))
     # A page is received many times, and each time gives a reference. Two good results are enough: the receptions that
     # have already been used twice from their very start are skipped.
     order = [x for i in range(16) for x in starts[i::16]]
+    total = max(1, len(order))
     used, found = np.zeros(len(stream.bytes) + 1, np.uint8), []
     with multiprocessing.get_context('spawn').Pool(jobs, _init, (packets, times, residual)) as pool:
         while order:
@@ -225,6 +226,8 @@ def assemble(packets, times, residual, jobs=None, min_passages=3, max_lost=0.4):
                 x = order.pop(0)
                 if used[max(x - 1, 0):x + 2].max() < 2:
                     batch.append(x)
+            if progress:
+                progress(1 - (len(order) + len(batch)) / total)
             for page, passages, weight in pool.imap_unordered(_assemble, batch):
                 if page is None:
                     continue
@@ -234,6 +237,8 @@ def assemble(packets, times, residual, jobs=None, min_passages=3, max_lost=0.4):
                 lost = float((page < 0).mean())
                 if len(passages) >= min_passages and lost <= max_lost:
                     found.append((page, len(passages), lost, weight))
+        pool.close()        # leaving 'with' alone kills the workers, which can block for ever when one is just starting
+        pool.join()
     found.sort(key=lambda f: 3 * f[2] - min(f[3], 1.5))
     out = []
     for page, n, lost, _ in found:

@@ -595,10 +595,15 @@ struct ContentView: View {
                         .buttonStyle(TTButtonStyle(bg: TT.yellow, size: 12))
                         .disabled(m.selectedVBI == nil || m.isCapturing || !FileManager.default.fileExists(atPath: m.selectedVBI?.path ?? ""))
                 }
-                if m.packets > 0 && !m.isDecoding {
+                if m.antiopeDetected && !m.isDecoding && !m.isCapturing {
+                    Button(ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext"))) { m.decodeTeletext() }
+                        .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.yellow, size: 12))
+                        .help(tr("Extraire aussi le télétexte ordinaire de ce fichier", "Also extract ordinary teletext from this file", "Extrair também o teletexto normal deste ficheiro", "Extraer también el teletexto normal de este archivo", "Auch normalen Videotext aus dieser Datei extrahieren", "Estrai anche il teletext normale da questo file"))
+                }
+                if (m.packets > 0 || !m.antiope.isEmpty) && !m.isDecoding {
                     Button("FINDER") { m.revealInFinder() }
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.cyan, size: 12))
-                    if m.htmlDir != nil {
+                    if m.htmlDir != nil || (m.showAntiope && !m.antiope.isEmpty) {
                         Button("WEB") { m.openIndex() }
                             .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.cyan, size: 12))
                             .help(tr("Pages HTML archivées, au rendu téléviseur", "Archived HTML pages, rendered like a TV", "Páginas HTML arquivadas, com aspeto de televisor", "Páginas HTML archivadas, con aspecto de televisor", "Archivierte HTML-Seiten im Fernseh-Look", "Pagine HTML archiviate, con aspetto da televisore"))
@@ -869,6 +874,11 @@ struct TeletextPanel: View {
     }()
 
     var placeholder: String? {
+        if m.showAntiope && m.ttPages.isEmpty {
+            if m.isCapturing { return tr("Signal Antiope reçu.\n\nLes pages seront reconstituées\naprès l'enregistrement.", "Antiope signal received.\n\nThe pages will be rebuilt\nafter the recording.", "Sinal Antiope recebido.\n\nAs páginas serão reconstituídas\ndepois da gravação.", "Señal Antiope recibida.\n\nLas páginas se reconstruirán\ndespués de la grabación.", "Antiope-Signal empfangen.\n\nDie Seiten werden nach\nder Aufnahme rekonstruiert.", "Segnale Antiope ricevuto.\n\nLe pagine saranno ricostruite\ndopo la registrazione.") }
+            if m.isDecoding { return tr("Reconstitution des pages Antiope…", "Rebuilding the Antiope pages…", "A reconstituir as páginas Antiope…", "Reconstruyendo las páginas Antiope…", "Antiope-Seiten werden rekonstruiert…", "Ricostruzione delle pagine Antiope…") }
+            return tr("Aucune page Antiope extraite.", "No Antiope page extracted.", "Nenhuma página Antiope extraída.", "Ninguna página Antiope extraída.", "Keine Antiope-Seite extrahiert.", "Nessuna pagina Antiope estratta.")
+        }
         if m.ttPages.isEmpty {
             if m.isDecoding { return tr("En attente des premières pages…", "Waiting for the first pages…", "À espera das primeiras páginas…", "Esperando las primeras páginas…", "Warte auf die ersten Seiten…", "In attesa delle prime pagine…") }
             return tr("Pas de signal télétexte.\n\nEnregistre une source,\nou ouvre un fichier .vbi.", "No teletext signal.\n\nRecord a source,\nor open a .vbi file.", "Sem sinal de teletexto.\n\nGrava uma fonte,\nou abre um ficheiro .vbi.", "Sin señal de teletexto.\n\nGraba una fuente\no abre un archivo .vbi.", "Kein Videotextsignal.\n\nNimm eine Quelle auf\noder öffne eine .vbi-Datei.", "Nessun segnale teletext.\n\nRegistra una sorgente\no apri un file .vbi.")
@@ -883,7 +893,22 @@ struct TeletextPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             // Chaîne, date de diffusion, direct, sous-page
             HStack(spacing: 10) {
-                TTLabel(text: ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext")), bg: TT.yellow)
+                TTLabel(text: m.showAntiope ? "ANTIOPE" : ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext")), bg: TT.yellow)
+                if m.showAntiope {
+                    ForEach(m.antiope.indices, id: \.self) { i in
+                        Button(m.antiope[i].channel) { m.antiopeService = i }
+                            .buttonStyle(TTButtonStyle(bg: i == m.antiopeService ? TT.cyan : TT.panel, fg: i == m.antiopeService ? TT.black : TT.cyan, size: 12))
+                            .help(m.antiope[i].name.isEmpty ? m.antiope[i].channel : m.antiope[i].name)
+                    }
+                    if let p = m.currentAntiopePage, p.lost > 0 {
+                        TTText(tr("\(p.lost) manquants", "\(p.lost) missing", "\(p.lost) em falta", "\(p.lost) perdidos", "\(p.lost) fehlen", "\(p.lost) mancanti"), size: 11, color: p.lost > 100 ? TT.red : TT.dim).lineLimit(1)
+                    }
+                }
+                if !m.antiope.isEmpty && m.store.packets > 0 && !m.isDecoding {
+                    Button("⇄") { m.showAntiope.toggle() }
+                        .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.yellow, size: 12))
+                        .help(tr("Passer du télétexte à l'Antiope", "Switch between teletext and Antiope", "Alternar entre teletexto e Antiope", "Cambiar entre teletexto y Antiope", "Zwischen Videotext und Antiope wechseln", "Passa dal teletext ad Antiope"))
+                }
                 if let s = m.ttBroadcast.status {
                     TTText(s, size: 13, color: TT.white).lineLimit(1)
                 }
@@ -892,7 +917,7 @@ struct TeletextPanel: View {
                            size: 11, color: TT.cyan)
                         .lineLimit(1)
                         .help(tr("Date et heure diffusées par la chaîne (paquet 8/30)", "Date and time broadcast by the channel (packet 8/30)", "Data e hora difundidas pelo canal (pacote 8/30)", "Fecha y hora emitidas por la cadena (paquete 8/30)", "Vom Sender ausgestrahltes Datum und Uhrzeit (Paket 8/30)", "Data e ora trasmesse dal canale (pacchetto 8/30)"))
-                } else if !m.ttSource.isEmpty && m.ttBroadcast.status == nil {
+                } else if !m.showAntiope && !m.ttSource.isEmpty && m.ttBroadcast.status == nil {
                     TTText(m.ttSource, size: 11, color: TT.dim).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 4)
@@ -1025,6 +1050,7 @@ struct TTHeaderBar: View {
     }
     /// Norme reçue, puis service s'il est reconnu : « TELETEXTE · CEEFAX ». Rien tant qu'aucune page n'est reçue.
     var standard: String? {
+        if m.showAntiope { return "ANTIOPE" + (m.currentAntiope.map { $0.name.isEmpty ? "" : " · " + $0.name } ?? "") }
         guard !m.ttPages.isEmpty else { return nil }
         let norm = ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext"))
         guard let s = m.ttBroadcast.service, s != norm else { return norm }

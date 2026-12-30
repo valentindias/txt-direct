@@ -250,7 +250,7 @@ struct TTPageInfo: Identifiable, Equatable {
     let page: Int          // 0x100 … 0x899
     let subs: [Int]        // sous-codes retenus
     var id: Int { page }
-    var label: String { String(format: "%03X", page) }
+    var label: String { page == 0xFFF ? "???" : String(format: "%03X", page) }
 }
 
 struct TTPageData {
@@ -481,6 +481,10 @@ struct TTCell: Equatable {
     var conceal = false
     var doubleHeight = false
     var hidden = false        // rangée masquée par une double hauteur au-dessus
+    // Antiope seulement
+    var doubleWidth = false
+    var underlined = false
+    var glyph: Character? = nil   // caractère déjà décodé, à la place de `ch` et du jeu national
 }
 
 /// Applique les attributs d'espacement (couleurs, mosaïques, double hauteur…) d'une page.
@@ -615,12 +619,16 @@ func teletextShapes(size: CGSize, cells: [[TTCell]], national: Int, reveal: Bool
     for r in 0..<25 {
         for c in 0..<40 {
             let cell = cells[r][c]
-            if cell.hidden || cell.ch == 0x20 { continue }
+            if cell.hidden || (cell.ch == 0x20 && !cell.underlined) { continue }
             if cell.flash && !flashOn { continue }
             if cell.conceal && !reveal { continue }
             let h = cell.doubleHeight ? chh * 2 : chh
-            let rect = CGRect(x: CGFloat(c) * cw, y: CGFloat(r) * chh, width: cw, height: h)
+            let rect = CGRect(x: CGFloat(c) * cw, y: CGFloat(r) * chh, width: cell.doubleWidth ? cw * 2 : cw, height: h)
             let fg = Int(cell.fg)
+            if cell.underlined {
+                fill(CGPath(rect: CGRect(x: rect.minX, y: rect.maxY - h * 0.08, width: rect.width + 0.3, height: h * 0.08), transform: nil), fg)
+                if cell.ch == 0x20 { continue }
+            }
             if cell.mosaic {
                 let p = CGMutablePath()
                 for i in 0..<6 where cell.ch & bits[i] != 0 {
@@ -634,7 +642,7 @@ func teletextShapes(size: CGSize, cells: [[TTCell]], national: Int, reveal: Bool
                 fill(p, fg)
             } else if cell.ch == 0x7F {
                 fill(CGPath(rect: rect, transform: nil), fg)
-            } else if let g = TTGlyphs.shared.path(for: ttCharacter(cell.ch, national: national)) {
+            } else if let g = TTGlyphs.shared.path(for: cell.glyph ?? ttCharacter(cell.ch, national: national)) {
                 var t = CGAffineTransform(a: rect.width, b: 0, c: 0, d: rect.height, tx: rect.minX, ty: rect.minY)
                 if let moved = g.copy(using: &t) { fill(moved, fg) }
             }

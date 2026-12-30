@@ -1,0 +1,4 @@
+#!/bin/sh
+# Décodeur Antiope depuis les sources (dans l'app : Resources/decoder/antiope)
+D="$(cd "$(dirname "$0")/.." && pwd)"
+PYTHONPATH="$D/vendor" PYTHONDONTWRITEBYTECODE=1 VECLIB_MAXIMUM_THREADS=1 exec "$D/tt-venv/bin/python3" -m teletext.antiope "$@"
