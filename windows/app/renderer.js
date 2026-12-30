@@ -49,8 +49,8 @@ const S = {
 };
 
 // ---------- Journal ----------
-function say(fr, en, pt, es, de, error = false) {
-  const line = { d: new Date(), texts: [fr, en ?? fr, pt ?? fr, es ?? en ?? fr, de ?? en ?? fr], error };
+function say(fr, en, pt, es, de, it, error = false) {
+  const line = { d: new Date(), texts: [fr, en ?? fr, pt ?? fr, es ?? en ?? fr, de ?? en ?? fr, it ?? en ?? fr], error };
   S.log.push(line);
   if (S.log.length > 2000) S.log.shift();
   appendLog(line);
@@ -71,7 +71,7 @@ async function exportLog() {
   const head = [`TXT-DIRECT ${P.version} — ${os.type()} ${os.release()} ${os.arch()} — ${new Date().toISOString()}`,
     `Boîtier choisi : ${S.device}, entrée ${S.input}, branchés : ${JSON.stringify([...S.plugged])}`, ''];
   fs.writeFileSync(r.filePath, head.concat(S.log.map((l) => `${l.d.toISOString()} ${l.error ? '!' : ' '} ${l.texts[0]}`)).join('\r\n'));
-  say(`Journal exporté : ${r.filePath}`, `Log exported: ${r.filePath}`, `Registo exportado: ${r.filePath}`, `Registro exportado: ${r.filePath}`, `Protokoll exportiert: ${r.filePath}`);
+  say(`Journal exporté : ${r.filePath}`, `Log exported: ${r.filePath}`, `Registo exportado: ${r.filePath}`, `Registro exportado: ${r.filePath}`, `Protokoll exportiert: ${r.filePath}`, `Registro esportato: ${r.filePath}`);
 }
 
 // ---------- Utilitaires ----------
@@ -105,7 +105,7 @@ function scanDevices() {
   const p = spawn(capBin(), ['--list'], { windowsHide: true });
   let out = '';
   p.stdout.on('data', (d) => (out += d));
-  p.on('error', (e) => { listing = false; say(`Module de capture introuvable : ${e.message}`, `Capture module not found: ${e.message}`, `Módulo de captura não encontrado: ${e.message}`, `Módulo de captura no encontrado: ${e.message}`, `Aufnahmemodul nicht gefunden: ${e.message}`, true); });
+  p.on('error', (e) => { listing = false; say(`Module de capture introuvable : ${e.message}`, `Capture module not found: ${e.message}`, `Módulo de captura não encontrado: ${e.message}`, `Módulo de captura no encontrado: ${e.message}`, `Aufnahmemodul nicht gefunden: ${e.message}`, `Modulo di cattura non trovato: ${e.message}`, true); });
   p.on('close', () => {
     listing = false;
     const now = new Map();
@@ -113,15 +113,15 @@ function scanDevices() {
     for (const [k, v] of now) {
       const before = S.plugged.get(k), d = DEVICES.find((x) => x.key === k);
       if (!before) {
-        say(`Boîtier ${d.label} branché.`, `${d.label} connected.`, `${d.label} ligado.`, `${d.label} conectado.`, `${d.label} verbunden.`);
-        if (v.status === 'noperm') say(`${d.label} : droits USB manquants — voir l'onglet Source.`, `${d.label}: USB permissions missing — see the Source tab.`, `${d.label}: permissões USB em falta — ver o separador Fonte.`, `${d.label}: faltan permisos USB — ver la pestaña Fuente.`, `${d.label}: USB-Berechtigungen fehlen — siehe Tab Quelle.`, true);
-        if (v.status === 'nodriver') say(`${d.label} : pilote WinUSB absent — voir l'onglet Source.`, `${d.label}: WinUSB driver missing — see the Source tab.`, `${d.label}: controlador WinUSB em falta — ver o separador Fonte.`, `${d.label}: falta el controlador WinUSB — ver la pestaña Fuente.`, `${d.label}: WinUSB-Treiber fehlt — siehe Tab Quelle.`, true);
-        if (v.speed === 2) say('Boîtier connecté en USB 1.1 : utilise un port USB 2.0.', 'Device connected at USB 1.1: use a USB 2.0 port.', 'Dispositivo ligado em USB 1.1: usa uma porta USB 2.0.', 'Dispositivo conectado en USB 1.1: usa un puerto USB 2.0.', 'Gerät über USB 1.1 verbunden: Verwende einen USB-2.0-Anschluss.', true);
-        if (!S.plugged.has(S.device) && k !== S.device) { S.device = k; setPref('device', k); say(`${d.label} sélectionné.`, `${d.label} selected.`, `${d.label} selecionado.`, `${d.label} seleccionado.`, `${d.label} ausgewählt.`);
-          if (d.untested) say('Ce boîtier n\'a pas encore été essayé avec TXT-DIRECT : signale tout problème (image, son, télétexte).', 'This device has not been tried with TXT-DIRECT yet: report any problem (picture, sound, teletext).', 'Este dispositivo ainda não foi testado com o TXT-DIRECT: comunica qualquer problema (imagem, som, teletexto).', 'Este dispositivo aún no se ha probado con TXT-DIRECT: informa de cualquier problema (imagen, sonido, teletexto).', 'Dieses Gerät wurde noch nicht mit TXT-DIRECT getestet: Melde jedes Problem (Bild, Ton, Videotext).', true); }
-      } else if (before.status !== v.status && v.status === 'ok') say(`${d.label} : pilote prêt.`, `${d.label}: driver ready.`, `${d.label}: controlador pronto.`, `${d.label}: controlador listo.`, `${d.label}: Treiber bereit.`);
+        say(`Boîtier ${d.label} branché.`, `${d.label} connected.`, `${d.label} ligado.`, `${d.label} conectado.`, `${d.label} verbunden.`, `${d.label} collegato.`);
+        if (v.status === 'noperm') say(`${d.label} : droits USB manquants — voir l'onglet Source.`, `${d.label}: USB permissions missing — see the Source tab.`, `${d.label}: permissões USB em falta — ver o separador Fonte.`, `${d.label}: faltan permisos USB — ver la pestaña Fuente.`, `${d.label}: USB-Berechtigungen fehlen — siehe Tab Quelle.`, `${d.label}: permessi USB mancanti — vedi la scheda Sorgente.`, true);
+        if (v.status === 'nodriver') say(`${d.label} : pilote WinUSB absent — voir l'onglet Source.`, `${d.label}: WinUSB driver missing — see the Source tab.`, `${d.label}: controlador WinUSB em falta — ver o separador Fonte.`, `${d.label}: falta el controlador WinUSB — ver la pestaña Fuente.`, `${d.label}: WinUSB-Treiber fehlt — siehe Tab Quelle.`, `${d.label}: driver WinUSB mancante — vedi la scheda Sorgente.`, true);
+        if (v.speed === 2) say('Boîtier connecté en USB 1.1 : utilise un port USB 2.0.', 'Device connected at USB 1.1: use a USB 2.0 port.', 'Dispositivo ligado em USB 1.1: usa uma porta USB 2.0.', 'Dispositivo conectado en USB 1.1: usa un puerto USB 2.0.', 'Gerät über USB 1.1 verbunden: Verwende einen USB-2.0-Anschluss.', 'Dispositivo collegato in USB 1.1: usa una porta USB 2.0.', true);
+        if (!S.plugged.has(S.device) && k !== S.device) { S.device = k; setPref('device', k); say(`${d.label} sélectionné.`, `${d.label} selected.`, `${d.label} selecionado.`, `${d.label} seleccionado.`, `${d.label} ausgewählt.`, `${d.label} selezionato.`);
+          if (d.untested) say('Ce boîtier n\'a pas encore été essayé avec TXT-DIRECT : signale tout problème (image, son, télétexte).', 'This device has not been tried with TXT-DIRECT yet: report any problem (picture, sound, teletext).', 'Este dispositivo ainda não foi testado com o TXT-DIRECT: comunica qualquer problema (imagem, som, teletexto).', 'Este dispositivo aún no se ha probado con TXT-DIRECT: informa de cualquier problema (imagen, sonido, teletexto).', 'Dieses Gerät wurde noch nicht mit TXT-DIRECT getestet: Melde jedes Problem (Bild, Ton, Videotext).', 'Questo dispositivo non è ancora stato provato con TXT-DIRECT: segnala qualsiasi problema (immagine, audio, teletext).', true); }
+      } else if (before.status !== v.status && v.status === 'ok') say(`${d.label} : pilote prêt.`, `${d.label}: driver ready.`, `${d.label}: controlador pronto.`, `${d.label}: controlador listo.`, `${d.label}: Treiber bereit.`, `${d.label}: driver pronto.`);
     }
-    for (const k of S.plugged.keys()) if (!now.has(k)) { const d = DEVICES.find((x) => x.key === k); say(`Boîtier ${d.label} débranché.`, `${d.label} disconnected.`, `${d.label} desligado.`, `${d.label} desconectado.`, `${d.label} getrennt.`, true); }
+    for (const k of S.plugged.keys()) if (!now.has(k)) { const d = DEVICES.find((x) => x.key === k); say(`Boîtier ${d.label} débranché.`, `${d.label} disconnected.`, `${d.label} desligado.`, `${d.label} desconectado.`, `${d.label} getrennt.`, `${d.label} scollegato.`, true); }
     S.plugged = now;
     renderSource(); renderRec();
   });
@@ -138,9 +138,9 @@ function uniquePath(dir, name, ext) {
 function startCapture() {
   if (S.capturing) return;
   const st = devState();
-  if (!st) return say('Boîtier non branché.', 'Device not connected.', 'Dispositivo não ligado.', 'Dispositivo no conectado.', 'Gerät nicht verbunden.', true);
-  if (st.status === 'noperm') return say('Installe d\'abord la règle USB (onglet Source).', 'Install the USB rule first (Source tab).', 'Instala primeiro a regra USB (separador Fonte).', 'Instala primero la regla USB (pestaña Fuente).', 'Installiere zuerst die USB-Regel (Tab Quelle).', true);
-  if (st.status === 'nodriver') return say('Installe d\'abord le pilote WinUSB (onglet Source).', 'Install the WinUSB driver first (Source tab).', 'Instala primeiro o controlador WinUSB (separador Fonte).', 'Instala primero el controlador WinUSB (pestaña Fuente).', 'Installiere zuerst den WinUSB-Treiber (Tab Quelle).', true);
+  if (!st) return say('Boîtier non branché.', 'Device not connected.', 'Dispositivo não ligado.', 'Dispositivo no conectado.', 'Gerät nicht verbunden.', 'Dispositivo non collegato.', true);
+  if (st.status === 'noperm') return say('Installe d\'abord la règle USB (onglet Source).', 'Install the USB rule first (Source tab).', 'Instala primeiro a regra USB (separador Fonte).', 'Instala primero la regla USB (pestaña Fuente).', 'Installiere zuerst die USB-Regel (Tab Quelle).', 'Installa prima la regola USB (scheda Sorgente).', true);
+  if (st.status === 'nodriver') return say('Installe d\'abord le pilote WinUSB (onglet Source).', 'Install the WinUSB driver first (Source tab).', 'Instala primeiro o controlador WinUSB (separador Fonte).', 'Instala primero el controlador WinUSB (pestaña Fuente).', 'Installiere zuerst den WinUSB-Treiber (Tab Quelle).', 'Installa prima il driver WinUSB (scheda Sorgente).', true);
   let name = ($('capName').value || '').trim() || `cassette-${stamp()}`;
   name = name.replace(/[\\/:*?"<>|]/g, '-');
   fs.mkdirSync(S.outFolder, { recursive: true });
@@ -152,8 +152,8 @@ function startCapture() {
   S.lastFrame = null;
   resetTeletext(new TeletextStore());
   S.file = vbiPath; S.html = null;
-  say(`Capture démarrée : ${vbiPath}`, `Capture started: ${vbiPath}`, `Captura iniciada: ${vbiPath}`, `Captura iniciada: ${vbiPath}`, `Aufnahme gestartet: ${vbiPath}`);
-  proc.on('error', (e) => say(`Module de capture : ${e.message}`, `Capture module: ${e.message}`, `Módulo de captura: ${e.message}`, `Módulo de captura: ${e.message}`, `Aufnahmemodul: ${e.message}`, true));
+  say(`Capture démarrée : ${vbiPath}`, `Capture started: ${vbiPath}`, `Captura iniciada: ${vbiPath}`, `Captura iniciada: ${vbiPath}`, `Aufnahme gestartet: ${vbiPath}`, `Cattura avviata: ${vbiPath}`);
+  proc.on('error', (e) => say(`Module de capture : ${e.message}`, `Capture module: ${e.message}`, `Módulo de captura: ${e.message}`, `Módulo de captura: ${e.message}`, `Aufnahmemodul: ${e.message}`, `Modulo di cattura: ${e.message}`, true));
   // images VBI → fichier, avec contre-pression
   let tail = Buffer.alloc(0);
   proc.stdout.on('data', (d) => {
@@ -182,7 +182,7 @@ function helperSaid(line) {
   switch (p[0]) {
     case 'READY':
       S.ready = true;
-      say('Flux VBI démarré.', 'VBI stream started.', 'Fluxo VBI iniciado.', 'Flujo VBI iniciado.', 'VBI-Datenstrom gestartet.');
+      say('Flux VBI démarré.', 'VBI stream started.', 'Fluxo VBI iniciado.', 'Flujo VBI iniciado.', 'VBI-Datenstrom gestartet.', 'Flusso VBI avviato.');
       if (S.shmPath) startLive(S.shmPath);
       break;
     case 'STAT':
@@ -193,33 +193,33 @@ function helperSaid(line) {
     case 'ERR': {
       const what = p.slice(1).join(' ');
       const msg = {
-        busy: ['Boîtier occupé par un autre programme (ou bloqué) : ferme-le, ou débranche puis rebranche le boîtier.', 'Device in use by another program (or locked): close it, or unplug and replug the device.', 'Dispositivo ocupado por outro programa (ou bloqueado): fecha-o, ou desliga e volta a ligar o dispositivo.', 'Dispositivo ocupado por otro programa (o bloqueado): ciérralo, o desconecta y vuelve a conectar el dispositivo.', 'Gerät von einem anderen Programm belegt (oder gesperrt): Schließe es oder ziehe das Gerät ab und stecke es wieder ein.'],
-        noperm: ['Accès USB refusé : installe la règle USB (onglet Source), puis débranche et rebranche le boîtier.', 'USB access denied: install the USB rule (Source tab), then unplug and replug the device.', 'Acesso USB recusado: instala a regra USB (separador Fonte), depois desliga e volta a ligar o dispositivo.', 'Acceso USB denegado: instala la regla USB (pestaña Fuente) y luego desconecta y vuelve a conectar el dispositivo.', 'USB-Zugriff verweigert: Installiere die USB-Regel (Tab Quelle), dann Gerät abziehen und wieder anschließen.'],
-        nodriver: ['Pilote WinUSB absent : installe-le avec Zadig (onglet Source), puis débranche et rebranche le boîtier.', 'WinUSB driver missing: install it with Zadig (Source tab), then unplug and replug the device.', 'Controlador WinUSB em falta: instala-o com o Zadig (separador Fonte), depois desliga e volta a ligar o dispositivo.', 'Falta el controlador WinUSB: instálalo con Zadig (pestaña Fuente) y luego desconecta y vuelve a conectar el dispositivo.', 'WinUSB-Treiber fehlt: Installiere ihn mit Zadig (Tab Quelle), dann Gerät abziehen und wieder anschließen.'],
-        nodevice: ['Boîtier introuvable.', 'Device not found.', 'Dispositivo não encontrado.', 'Dispositivo no encontrado.', 'Gerät nicht gefunden.'],
-        unplugged: ['Capture interrompue : le boîtier a été débranché.', 'Capture interrupted: the device was unplugged.', 'Captura interrompida: o dispositivo foi desligado.', 'Captura interrumpida: el dispositivo se ha desconectado.', 'Aufnahme unterbrochen: Das Gerät wurde getrennt.'],
-        init: ['Échec de l\'initialisation du boîtier.', 'Device initialisation failed.', 'Falha na inicialização do dispositivo.', 'Error al inicializar el dispositivo.', 'Initialisierung des Geräts fehlgeschlagen.'],
+        busy: ['Boîtier occupé par un autre programme (ou bloqué) : ferme-le, ou débranche puis rebranche le boîtier.', 'Device in use by another program (or locked): close it, or unplug and replug the device.', 'Dispositivo ocupado por outro programa (ou bloqueado): fecha-o, ou desliga e volta a ligar o dispositivo.', 'Dispositivo ocupado por otro programa (o bloqueado): ciérralo, o desconecta y vuelve a conectar el dispositivo.', 'Gerät von einem anderen Programm belegt (oder gesperrt): Schließe es oder ziehe das Gerät ab und stecke es wieder ein.', 'Dispositivo usato da un altro programma (o bloccato): chiudilo, oppure scollega e ricollega il dispositivo.'],
+        noperm: ['Accès USB refusé : installe la règle USB (onglet Source), puis débranche et rebranche le boîtier.', 'USB access denied: install the USB rule (Source tab), then unplug and replug the device.', 'Acesso USB recusado: instala a regra USB (separador Fonte), depois desliga e volta a ligar o dispositivo.', 'Acceso USB denegado: instala la regla USB (pestaña Fuente) y luego desconecta y vuelve a conectar el dispositivo.', 'USB-Zugriff verweigert: Installiere die USB-Regel (Tab Quelle), dann Gerät abziehen und wieder anschließen.', 'Accesso USB negato: installa la regola USB (scheda Sorgente), poi scollega e ricollega il dispositivo.'],
+        nodriver: ['Pilote WinUSB absent : installe-le avec Zadig (onglet Source), puis débranche et rebranche le boîtier.', 'WinUSB driver missing: install it with Zadig (Source tab), then unplug and replug the device.', 'Controlador WinUSB em falta: instala-o com o Zadig (separador Fonte), depois desliga e volta a ligar o dispositivo.', 'Falta el controlador WinUSB: instálalo con Zadig (pestaña Fuente) y luego desconecta y vuelve a conectar el dispositivo.', 'WinUSB-Treiber fehlt: Installiere ihn mit Zadig (Tab Quelle), dann Gerät abziehen und wieder anschließen.', 'Driver WinUSB mancante: installalo con Zadig (scheda Sorgente), poi scollega e ricollega il dispositivo.'],
+        nodevice: ['Boîtier introuvable.', 'Device not found.', 'Dispositivo não encontrado.', 'Dispositivo no encontrado.', 'Gerät nicht gefunden.', 'Dispositivo non trovato.'],
+        unplugged: ['Capture interrompue : le boîtier a été débranché.', 'Capture interrupted: the device was unplugged.', 'Captura interrompida: o dispositivo foi desligado.', 'Captura interrumpida: el dispositivo se ha desconectado.', 'Aufnahme unterbrochen: Das Gerät wurde getrennt.', 'Cattura interrotta: il dispositivo è stato scollegato.'],
+        init: ['Échec de l\'initialisation du boîtier.', 'Device initialisation failed.', 'Falha na inicialização do dispositivo.', 'Error al inicializar el dispositivo.', 'Initialisierung des Geräts fehlgeschlagen.', 'Inizializzazione del dispositivo non riuscita.'],
       }[p[1]];
       if (p[1] === 'nodriver' && devState()) { devState().status = 'nodriver'; setTab('source'); }
-      if (msg) say(...msg, true); else say(`Erreur du module de capture : ${what}`, `Capture module error: ${what}`, `Erro do módulo de captura: ${what}`, `Error del módulo de captura: ${what}`, `Fehler des Aufnahmemoduls: ${what}`, true);
+      if (msg) say(...msg, true); else say(`Erreur du module de capture : ${what}`, `Capture module error: ${what}`, `Erro do módulo de captura: ${what}`, `Error del módulo de captura: ${what}`, `Fehler des Aufnahmemoduls: ${what}`, `Errore del modulo di cattura: ${what}`, true);
       break;
     }
-    case 'WARN': say(line.slice(5), null, null, null, null, true); break;
+    case 'WARN': say(line.slice(5), null, null, null, null, null, true); break;
     case 'INFO': say(line.slice(5)); break;
     case 'STD':
-      if (p[1] === 'secam') say('Norme SECAM choisie : image décodée en SECAM, filtre du télétexte actif.', 'SECAM standard selected: picture decoded as SECAM, teletext filter on.', 'Norma SECAM escolhida: imagem descodificada em SECAM, filtro do teletexto ativo.', 'Norma SECAM elegida: imagen decodificada en SECAM, filtro del teletexto activo.', 'SECAM-Norm gewählt: Bild in SECAM dekodiert, Videotextfilter aktiv.');
-      else say('Norme PAL choisie : filtre SECAM du télétexte désactivé.', 'PAL standard selected: SECAM teletext filter disabled.', 'Norma PAL escolhida: filtro SECAM do teletexto desativado.', 'Norma PAL elegida: filtro SECAM del teletexto desactivado.', 'PAL-Norm gewählt: SECAM-Videotextfilter deaktiviert.');
+      if (p[1] === 'secam') say('Norme SECAM choisie : image décodée en SECAM, filtre du télétexte actif.', 'SECAM standard selected: picture decoded as SECAM, teletext filter on.', 'Norma SECAM escolhida: imagem descodificada em SECAM, filtro do teletexto ativo.', 'Norma SECAM elegida: imagen decodificada en SECAM, filtro del teletexto activo.', 'SECAM-Norm gewählt: Bild in SECAM dekodiert, Videotextfilter aktiv.', 'Standard SECAM scelto: immagine decodificata in SECAM, filtro del teletext attivo.');
+      else say('Norme PAL choisie : filtre SECAM du télétexte désactivé.', 'PAL standard selected: SECAM teletext filter disabled.', 'Norma PAL escolhida: filtro SECAM do teletexto desativado.', 'Norma PAL elegida: filtro SECAM del teletexto desactivado.', 'PAL-Norm gewählt: SECAM-Videotextfilter deaktiviert.', 'Standard PAL scelto: filtro SECAM del teletext disattivato.');
       break;
     case 'VSTD':
       S.sourceStd = p[1] === 'secam' ? 'SECAM' : 'PAL';
-      if (p[1] === 'secam') say('Image passée en décodage SECAM.', 'Picture switched to SECAM decoding.', 'Imagem passada para descodificação SECAM.', 'Imagen pasada a decodificación SECAM.', 'Bild auf SECAM-Dekodierung umgestellt.');
-      else say('Image repassée en décodage PAL.', 'Picture switched back to PAL decoding.', 'Imagem de volta à descodificação PAL.', 'Imagen de vuelta a la decodificación PAL.', 'Bild zurück auf PAL-Dekodierung.');
+      if (p[1] === 'secam') say('Image passée en décodage SECAM.', 'Picture switched to SECAM decoding.', 'Imagem passada para descodificação SECAM.', 'Imagen pasada a decodificación SECAM.', 'Bild auf SECAM-Dekodierung umgestellt.', 'Immagine passata alla decodifica SECAM.');
+      else say('Image repassée en décodage PAL.', 'Picture switched back to PAL decoding.', 'Imagem de volta à descodificação PAL.', 'Imagen de vuelta a la decodificación PAL.', 'Bild zurück auf PAL-Dekodierung.', 'Immagine tornata alla decodifica PAL.');
       renderAll();
       break;
     case 'SECAM':
       if (S.std === 'auto') { S.sourceStd = p[1] === 'on' ? 'SECAM' : 'PAL'; renderAll(); }
-      if (p[1] === 'on') say('Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.', 'SECAM source detected: subcarrier filter enabled on teletext.', 'Fonte SECAM detetada: filtro da subportadora ativado no teletexto.', 'Fuente SECAM detectada: filtro de subportadora activado en el teletexto.', 'SECAM-Quelle erkannt: Hilfsträgerfilter für den Videotext aktiviert.');
-      else say('Plus de sous-porteuse SECAM : filtre du télétexte désactivé.', 'SECAM subcarrier gone: teletext filter disabled.', 'Subportadora SECAM ausente: filtro do teletexto desativado.', 'Ya no hay subportadora SECAM: filtro del teletexto desactivado.', 'Kein SECAM-Hilfsträger mehr: Videotextfilter deaktiviert.');
+      if (p[1] === 'on') say('Source SECAM détectée : filtre anti-sous-porteuse activé sur le télétexte.', 'SECAM source detected: subcarrier filter enabled on teletext.', 'Fonte SECAM detetada: filtro da subportadora ativado no teletexto.', 'Fuente SECAM detectada: filtro de subportadora activado en el teletexto.', 'SECAM-Quelle erkannt: Hilfsträgerfilter für den Videotext aktiviert.', 'Sorgente SECAM rilevata: filtro della sottoportante attivato sul teletext.');
+      else say('Plus de sous-porteuse SECAM : filtre du télétexte désactivé.', 'SECAM subcarrier gone: teletext filter disabled.', 'Subportadora SECAM ausente: filtro do teletexto desativado.', 'Ya no hay subportadora SECAM: filtro del teletexto desactivado.', 'Kein SECAM-Hilfsträger mehr: Videotextfilter deaktiviert.', 'Sottoportante SECAM assente: filtro del teletext disattivato.');
       break;
     case 'END': break;
     default: if (line.trim()) say(line);
@@ -231,7 +231,7 @@ function captureEnded(code) {
   stopLive();
   const secs = (Date.now() - S.captureStart) / 1000;
   S.capturing = false; S.ready = false; S.stopping = false; S.proc = null;
-  say(`Capture terminée (${fmtDur(secs)}, ${S.frames} images VBI, code ${code}).`, `Capture finished (${fmtDur(secs)}, ${S.frames} VBI frames, code ${code}).`, `Captura terminada (${fmtDur(secs)}, ${S.frames} imagens VBI, código ${code}).`, `Captura terminada (${fmtDur(secs)}, ${S.frames} imágenes VBI, código ${code}).`, `Aufnahme beendet (${fmtDur(secs)}, ${S.frames} VBI-Bilder, Code ${code}).`, code !== 0 && code !== null);
+  say(`Capture terminée (${fmtDur(secs)}, ${S.frames} images VBI, code ${code}).`, `Capture finished (${fmtDur(secs)}, ${S.frames} VBI frames, code ${code}).`, `Captura terminada (${fmtDur(secs)}, ${S.frames} imagens VBI, código ${code}).`, `Captura terminada (${fmtDur(secs)}, ${S.frames} imágenes VBI, código ${code}).`, `Aufnahme beendet (${fmtDur(secs)}, ${S.frames} VBI-Bilder, Code ${code}).`, `Cattura terminata (${fmtDur(secs)}, ${S.frames} fotogrammi VBI, codice ${code}).`, code !== 0 && code !== null);
   if (S.dec) S.dec.finish();            // le décodeur termine le fichier, puis version corrigée + HTML
   $('capName').value = `cassette-${stamp()}`;
   renderAll();
@@ -257,21 +257,21 @@ function startDecoder(vbiPath, live) {
     proc.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-10000); });
     proc.stdout.on('data', (d) => { out.write(d); packetsOut += d.length / 42; S.store.feed(d); });
     proc.stdin.on('error', () => {});
-    proc.on('error', (e) => say(`Décodeur introuvable : ${e.message}`, `Decoder not found: ${e.message}`, `Descodificador não encontrado: ${e.message}`, `Decodificador no encontrado: ${e.message}`, `Decoder nicht gefunden: ${e.message}`, true));
+    proc.on('error', (e) => say(`Décodeur introuvable : ${e.message}`, `Decoder not found: ${e.message}`, `Descodificador não encontrado: ${e.message}`, `Decodificador no encontrado: ${e.message}`, `Decoder nicht gefunden: ${e.message}`, `Decodificatore non trovato: ${e.message}`, true));
     proc.on('close', (code) => {
       clearInterval(timer);
       out.end();
       if (code !== 0 && mode === 'precise' && packetsOut === 0) {
         const why = err.split('\n').filter(Boolean).slice(-1)[0] || `code ${code}`;
-        say(`Décodage précis indisponible (${why}) — ancien décodeur utilisé.`, `Precise decoding unavailable (${why}) — using the previous decoder.`, `Descodificação precisa indisponível (${why}) — a usar o descodificador anterior.`, `Decodificación precisa no disponible (${why}) — se usa el decodificador anterior.`, `Präzise Dekodierung nicht verfügbar (${why}) — bisheriger Decoder wird verwendet.`, true);
+        say(`Décodage précis indisponible (${why}) — ancien décodeur utilisé.`, `Precise decoding unavailable (${why}) — using the previous decoder.`, `Descodificação precisa indisponível (${why}) — a usar o descodificador anterior.`, `Decodificación precisa no disponible (${why}) — se usa el decodificador anterior.`, `Präzise Dekodierung nicht verfügbar (${why}) — bisheriger Decoder wird verwendet.`, `Decodifica precisa non disponibile (${why}) — si usa il decodificatore precedente.`, true);
         mode = 'gpu'; launch(); return;
       }
       if (code !== 0 && mode === 'gpu' && packetsOut === 0) {
         const first = (err.match(/(\w*Error[^\n]*)/) || [, 'OpenCL'])[1];
-        say(`Carte graphique indisponible (${first}) — décodage sur le processeur, plus lent.`, `GPU unavailable (${first}) — decoding on the CPU, slower.`, `GPU indisponível (${first}) — descodificação no processador, mais lenta.`, `Tarjeta gráfica no disponible (${first}) — decodificación en el procesador, más lenta.`, `Grafikkarte nicht verfügbar (${first}) — Dekodierung auf dem Prozessor, langsamer.`, true);
+        say(`Carte graphique indisponible (${first}) — décodage sur le processeur, plus lent.`, `GPU unavailable (${first}) — decoding on the CPU, slower.`, `GPU indisponível (${first}) — descodificação no processador, mais lenta.`, `Tarjeta gráfica no disponible (${first}) — decodificación en el procesador, más lenta.`, `Grafikkarte nicht verfügbar (${first}) — Dekodierung auf dem Prozessor, langsamer.`, `Scheda grafica non disponibile (${first}) — decodifica sul processore, più lenta.`, true);
         mode = 'cpu'; launch(); return;
       }
-      if (code !== 0) say(`Décodeur arrêté (code ${code}) : ${err.split('\n').filter(Boolean).slice(-1)[0] || ''}`, null, null, null, null, true);
+      if (code !== 0) say(`Décodeur arrêté (code ${code}) : ${err.split('\n').filter(Boolean).slice(-1)[0] || ''}`, null, null, null, null, null, true);
       S.decoding = false;
       finishExtraction(job, code === 0);
     });
@@ -310,11 +310,11 @@ function finishExtraction(job, ok) {
   for (const s of steps) chain = chain.then(s);
   chain.then(() => {
     if (!S.keepRaw && fs.existsSync(sq)) fs.rmSync(job.t42Path, { force: true });
-    say(`Télétexte extrait : ${S.store.pageList().length} pages.`, `Teletext extracted: ${S.store.pageList().length} pages.`, `Teletexto extraído: ${S.store.pageList().length} páginas.`, `Teletexto extraído: ${S.store.pageList().length} páginas.`, `Videotext extrahiert: ${S.store.pageList().length} Seiten.`);
+    say(`Télétexte extrait : ${S.store.pageList().length} pages.`, `Teletext extracted: ${S.store.pageList().length} pages.`, `Teletexto extraído: ${S.store.pageList().length} páginas.`, `Teletexto extraído: ${S.store.pageList().length} páginas.`, `Videotext extrahiert: ${S.store.pageList().length} Seiten.`, `Teletext estratto: ${S.store.pageList().length} pagine.`);
     mdtNotify({ mdtEvent: 'captures' });
     $('progText').textContent = '';
     renderAll();
-  }).catch((e) => { say(`Échec de l'extraction : ${e}`, `Extraction failed: ${e}`, `Falha na extração: ${e}`, `Error en la extracción: ${e}`, `Extraktion fehlgeschlagen: ${e}`, true); $('progText').textContent = ''; renderAll(); });
+  }).catch((e) => { say(`Échec de l'extraction : ${e}`, `Extraction failed: ${e}`, `Falha na extração: ${e}`, `Error en la extracción: ${e}`, `Extraktion fehlgeschlagen: ${e}`, `Estrazione non riuscita: ${e}`, true); $('progText').textContent = ''; renderAll(); });
 }
 
 function runStep(args, outFile, label) {
@@ -362,13 +362,13 @@ function loadFile(f) {
   const store = new TeletextStore(t42 && t42.endsWith('-squash.t42') ? 1 : 2);
   if (t42) store.feed(fs.readFileSync(t42));
   resetTeletext(store);
-  say(`Fichier ouvert : ${f}${t42 ? '' : tr(' (pas encore extrait)', ' (not extracted yet)', ' (ainda não extraído)', ' (aún no extraído)', ' (noch nicht extrahiert)', ' (non ancora estratto)')}`, `File opened: ${f}`, `Ficheiro aberto: ${f}`, `Archivo abierto: ${f}${t42 ? '' : ' (aún no extraído)'}`, `Datei geöffnet: ${f}${t42 ? '' : ' (noch nicht extrahiert)'}`);
+  say(`Fichier ouvert : ${f}${t42 ? '' : tr(' (pas encore extrait)', ' (not extracted yet)', ' (ainda não extraído)', ' (aún no extraído)', ' (noch nicht extrahiert)', ' (non ancora estratto)')}`, `File opened: ${f}`, `Ficheiro aberto: ${f}`, `Archivo abierto: ${f}${t42 ? '' : ' (aún no extraído)'}`, `Datei geöffnet: ${f}${t42 ? '' : ' (noch nicht extrahiert)'}`, `File aperto: ${f}${t42 ? '' : ' (non ancora estratto)'}`);
   renderAll();
 }
 function extract() {
   if (!S.file || !S.file.endsWith('.vbi') || S.decoding || S.capturing) return;
   resetTeletext(new TeletextStore());
-  say(`Extraction : ${S.file}`, `Extracting: ${S.file}`, `Extração: ${S.file}`, `Extracción: ${S.file}`, `Extraktion: ${S.file}`);
+  say(`Extraction : ${S.file}`, `Extracting: ${S.file}`, `Extração: ${S.file}`, `Extracción: ${S.file}`, `Extraktion: ${S.file}`, `Estrazione: ${S.file}`);
   startDecoder(S.file, false);
   renderAll();
 }
@@ -380,7 +380,7 @@ let live = null;
 function startLive(p) {
   stopLive();
   let fd;
-  try { fd = fs.openSync(p, 'r'); } catch (e) { say(`Aperçu indisponible : ${e.message}`, `Preview unavailable: ${e.message}`, `Pré-visualização indisponível: ${e.message}`, `Vista previa no disponible: ${e.message}`, `Vorschau nicht verfügbar: ${e.message}`, true); return; }
+  try { fd = fs.openSync(p, 'r'); } catch (e) { say(`Aperçu indisponible : ${e.message}`, `Preview unavailable: ${e.message}`, `Pré-visualização indisponível: ${e.message}`, `Vista previa no disponible: ${e.message}`, `Vorschau nicht verfügbar: ${e.message}`, `Anteprima non disponibile: ${e.message}`, true); return; }
   const hdr = Buffer.alloc(64);
   fs.readSync(fd, hdr, 0, 64, 0);
   if (hdr.readUInt32LE(0) !== MAGIC) { fs.closeSync(fd); setTimeout(() => S.capturing && startLive(p), 300); return; }
@@ -449,7 +449,7 @@ async function startAudio(L) {
     const gain = ac.createGain(); gain.gain.value = S.muted ? 0 : 1;
     node.connect(gain).connect(ac.destination);
     audio = { ac, node, gain, buf: Buffer.alloc(48000 * 4) };
-  } catch (e) { say(`Son de l'aperçu indisponible : ${e.message}`, `Preview sound unavailable: ${e.message}`, `Som da pré-visualização indisponível: ${e.message}`, `Sonido de la vista previa no disponible: ${e.message}`, `Vorschauton nicht verfügbar: ${e.message}`, true); }
+  } catch (e) { say(`Son de l'aperçu indisponible : ${e.message}`, `Preview sound unavailable: ${e.message}`, `Som da pré-visualização indisponível: ${e.message}`, `Sonido de la vista previa no disponible: ${e.message}`, `Vorschauton nicht verfügbar: ${e.message}`, `Audio dell'anteprima non disponibile: ${e.message}`, true); }
 }
 function pumpAudio(L) {
   if (!audio) return;
@@ -769,7 +769,7 @@ window.addEventListener('message', async (e) => {
   window.addEventListener('beforeunload', () => { if (S.proc) { try { S.proc.stdin.write('q\n'); } catch (_) {} } });
   try { await document.fonts.load('20px Bedstead'); } catch (_) {}
   renderStatic(); renderAll();
-  say(`TXT-DIRECT ${P.version} démarré (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} started (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} iniciado (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} iniciado (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} gestartet (${os.type()} ${os.release()}).`);
+  say(`TXT-DIRECT ${P.version} démarré (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} started (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} iniciado (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} iniciado (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} gestartet (${os.type()} ${os.release()}).`, `TXT-DIRECT ${P.version} avviato (${os.type()} ${os.release()}).`);
   // tests : TXD_OPEN=fichier (et TXD_EXTRACT=1), TXD_TAB=onglet
   if (process.env.TXD_OPEN) { loadFile(process.env.TXD_OPEN); if (process.env.TXD_EXTRACT) extract(); }
   if (process.env.TXD_TAB) setTab(process.env.TXD_TAB);
