@@ -14,8 +14,9 @@ L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembr
 1. **Norme reçue à gauche de l'heure : fait** (Mac, Windows, Linux) pour le télétexte, `TELETEXTE · CEEFAX`.
    - Norme seule si le service n'est pas reconnu ; rien tant qu'aucune page n'est reçue. Essai : `tests/service.sh`.
    - Services : liste `ttServices` (`app/teletext.swift`), à garder identique à `SERVICES` (`windows/app/teletext.js`).
-     Noms cherchés dans l'en-tête des pages et le paquet 8/30, 2 lectures au moins. Essayé seulement sur des paquets
-     fabriqués : vérifier les noms sur de vraies captures. Teletext Ltd n'est pas reconnu (nom trop général).
+     Noms cherchés dans l'en-tête des pages et le paquet 8/30, 2 lectures au moins. Reconnus sur de vraies captures :
+     ZDFtext et RTP Texto ; les autres noms seulement sur des paquets fabriqués. RTBF et « tt-TV1 » ne sont pas dans la liste.
+     Teletext Ltd n'est pas reconnu (nom trop général).
    - Reste « ANTIOPE », qui suppose le point 3. Normes C (NABTS) et D (JTES) laissées de côté.
 2. Essayer le décodeur sur une vraie capture `.vbi` d'Antiope (chaîne française des années 80). Les anciennes captures
    du VGB100 conviennent : la ligne Antiope (10,5 à 62,1 µs) tient dans la fenêtre enregistrée.
