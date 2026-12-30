@@ -29,7 +29,8 @@ L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembr
 2. **Vraies captures : fait** (tableau ci-dessus). Reste à regrouper les doublons, séparer les pages mélangées et réduire
    les lettres fausses. L'assemblage est lent : 3 à 5 min pour 10 min de cassette, avec 5 à 8 processus.
 3. **App Mac : fait** (détection, extraction après l'enregistrement, affichage, export). Essayé avec un faux boîtier qui
-   rejoue la cassette de 1984 ; **reste à essayer avec le vrai**. Restent aussi : Windows et Linux, affichage en direct, MDT.
+   rejoue la cassette de 1984 ; **reste à essayer avec le vrai**. Pages affichées pendant
+   l'enregistrement (`vendor/teletext/didon_live.py`). Restent aussi : Windows et Linux.
 4. Émission d'Antiope dans TXT-INJECT ; `tests/antiope_signal.py` peut servir de base.
 
 ## Utiliser
@@ -50,7 +51,8 @@ tests/antiope.sh                                                                
 - **Détection** : `--probe last` sur les 100 dernières images, 12 s après le début puis toutes les 15 s ; `--probe all` sur des
   extraits répartis dans le fichier pour « Extraire ». Critère : une voie avec au moins 20 paquets pleins (32 octets). Le
   télétexte ordinaire et les simples identifications de réseau (France 3 : voies 410 et 063) n'y arrivent pas.
-- **Reconnue en direct** : le décodeur de télétexte est arrêté (il ne donnerait que du charabia), l'extraction part à la fin.
+- **Reconnue en direct** : le décodeur de télétexte est arrêté (il ne donnerait que du charabia), `--live` lit la suite et
+  montre des pages provisoires ; à la fin, l'extraction complète reprend ses paquets (`--resume`).
   Reconnue trop tard : l'extraction suit celle du télétexte. Le `.vbi` n'est alors jamais supprimé, même si le réglage le demande.
 - **Résultat** : dossier `<capture>-antiope/`, avec `index.html`, un `.txt` par page, `.didon`, `.npz` et `<capture>-antiope.json` (lu par l'app, à envoyer à MDT par l'onglet 6 ou par l'import du site ; s'ouvre aussi seul, sans le `.vbi`, dans l'onglet 3).
 - Bouton « TELETEXTE » : extraction ordinaire quand même, pour une cassette qui porte les deux.
