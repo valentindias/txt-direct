@@ -35,7 +35,20 @@ probable sur la ligne entière (Viterbi, parité et Hamming), avec une réponse 
 - Lignes de mire écartées par l'absence de salve de synchronisation (`has_runin`).
 
 ## À faire
-1. Essayer le décodage précis en capture réelle et sur un `.vbi` d'un autre testeur ; il reste des fautes sur les lignes faibles.
-2. Essais manquants pour la 2.1.2 : USB-Live 2, Linux avec un vrai boîtier, capture dans l'app Mac.
-3. Réextraire les anciens `.vbi` avec la 2.1.2.
-4. Idée non décidée : mode remote (volet 7, bleu foncé).
+0. **Bouton « Grabar »** : attendre l'essai d'un testeur espagnol avec un vrai boîtier (2.1.3, deux captures de suite).
+   S'il échoue, demander le journal (onglet 4) et rouvrir le ticket n° 1.
+1. **Version suivante : branche `antiope`, lire `ANTIOPE.md`** (`git switch antiope`). La norme et le service reçus s'affichent
+   déjà à gauche de l'heure (Mac, Windows, Linux) et peuvent sortir sans attendre l'Antiope. Accord de Valentin avant de publier.
+2. Antiope : il faut une vraie capture `.vbi` d'une chaîne française des années 80 avant d'intégrer le décodeur à l'app.
+3. Proposé, pas décidé : ajouter RTBF et TV1 (`tt-TV1`) aux services reconnus.
+4. Faire relire l'italien par un italophone.
+5. Essais manquants pour la 2.1.3 : USB-Live 2, Linux avec un vrai boîtier, capture dans l'app Mac.
+6. Essayer le décodage précis en capture réelle et sur un `.vbi` d'un autre testeur ; il reste des fautes sur les lignes faibles.
+7. Réextraire les anciens `.vbi` avec la 2.1.2 ou une version plus récente.
+8. Idée non décidée : mode remote (volet 7, bleu foncé).
+
+## Construire et publier (fait ainsi pour la 2.1.3)
+- Construire sur le Mac Mini (`~/vm/vgb100`) : `app/build.sh`, `windows/build-win.sh`, `linux/build-linux.sh`. Les versions
+  Windows et Linux écrivent toutes deux dans `windows/app/` : ne pas les lancer en même temps dans la même copie.
+- Fichiers de la 2.1.3 : `~/vm/TXT-DIRECT-2.1.3/` sur le Mac Mini.
+- Par SSH, `gh` n'a pas pu s'identifier sur le Mac Mini : vérifier `gh auth status` dans son Terminal avant de publier.
