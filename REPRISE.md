@@ -1,6 +1,7 @@
-# Point de reprise — 25 décembre 2026
+# Point de reprise — 30 décembre 2026
 
-Version publiée : **2.1.2** (Mac, Windows, Linux). `main` est à jour, rien en attente.
+Version publiée : **2.1.2** (Mac, Windows, Linux). **2.1.3 en préparation** : construite sur le Mac Mini, à publier
+après l'accord de Valentin (italien, bouton « Grabar ») ; fermer ensuite le ticket n° 1.
 Les fichiers de la 2.1.2 ont été remplacés le 25 décembre au soir, sans changer de numéro : la nouvelle version se
 reconnaît à la case « Décodage précis du télétexte » (onglet 5, Windows et Linux).
 
