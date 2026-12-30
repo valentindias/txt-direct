@@ -100,7 +100,7 @@ def live(folder):
     size = 36 * 1440
     cut = len(data) // size * 6 // 10 * size
     vbi.write_bytes(data[:cut])
-    p = subprocess.Popen([sys.executable, '-m', 'teletext.antiope', '--live', str(vbi), str(out)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    p = subprocess.Popen([sys.executable, '-m', 'teletext.antiope', '--live', '--stdin', str(vbi), str(out)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     lines = []
     reader = threading.Thread(target=lambda: lines.extend(p.stdout), daemon=True)
     reader.start()
@@ -111,7 +111,7 @@ def live(folder):
     last = f'LIVE {len(data) // size // 100 * 100} '
     while time.time() < end and not (any(l.startswith(last) for l in lines) and lines[-1].startswith('PAGES')):
         time.sleep(0.2)
-    p.terminate()
+    p.stdin.close()
     code = p.wait(20)
     shown = [int(l.split()[1]) for l in lines if l.startswith('PAGES')]
     full, resumed = antiope.read_vbi_timed(vbi), antiope.read_vbi_timed(vbi, resume=out / 'live.npz')

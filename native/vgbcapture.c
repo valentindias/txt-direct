@@ -152,8 +152,40 @@ static int chroma(int l, int i) {
     return median5(r[0], r[1], r[2], r[3], r[4]);
 }
 
+/* SECAM : à chaque passage en SECAM, le décodeur se cale au hasard dans l'un de deux états, avec les mêmes registres ;
+   dans le mauvais, toute l'image prend un voile violet (environ +55 en U et +48 en V). Le bord gauche, noir et hors
+   image, le trahit : médiane vers +17/-6 dans le bon état, +67/+34 dans le mauvais (saturation 100 %).
+   std_reroll() rebascule alors la norme, jusqu'à tomber sur le bon état. */
+#define VEIL_FRAMES 6           // images de suite avec le voile avant d'agir (l'état se fixe en deux images)
+#define VEIL_TRIES 16           // puis on renonce : bord vraiment coloré ?
+static volatile int veil_redo = 0;
+static int veil_n = 0, veil_ok = 0, veil_tries = 0;
+static int col_gain[2] = {100, 100};    // saturation demandée pour U et V, en % (voir color_apply)
+
+static void veil_check(void) {
+    if (!img_secam || veil_redo || vlines < VH - 8) return;
+    int c[3] = {0, 0, 0};       // pixels au-dessus du seuil : U, V, luminance
+    int tu = 128 + 42 * col_gain[0] / 100, tv = 128 + 14 * col_gain[1] / 100, n = 0;
+    for (int l = 20; l < vlines - 20; l++, n++) { c[0] += vraw[l][0] > tu; c[1] += vraw[l][2] > tv; c[2] += vraw[l][1] > 60; }
+    if (c[0] * 2 > n && c[1] * 2 > n && c[2] * 2 < n) {
+        veil_ok = 0;
+        if (++veil_n >= VEIL_FRAMES && veil_tries <= VEIL_TRIES) {
+            veil_n = 0;
+            if (veil_tries++ < VEIL_TRIES) veil_redo = 1;
+            else fprintf(stderr, "INFO couleur SECAM non recalée après %d essais\n", VEIL_TRIES);
+        }
+    } else {
+        veil_n = 0;
+        if (++veil_ok == 50 && veil_tries) {
+            fprintf(stderr, "INFO couleur SECAM recalée (%d essais)\n", veil_tries);
+            veil_tries = 0;
+        }
+    }
+}
+
 static void publish_frame(void) {
     if (!shm) return;
+    veil_check();
     unsigned slot = (unsigned)((hdr->vseq + 1) % VSLOTS);
     unsigned char *o = shm + SHM_HDR + slot * VSLOT_BYTES;
     for (int l = 0; l < vlines; l++)
@@ -418,6 +450,7 @@ static void color_apply(void) {
     int u = clampi(col_base[0] * col_sat * (100 + col_bal) / 10000, 0, 255);
     int v = clampi(col_base[1] * col_sat * (100 - col_bal) / 10000, 0, 255);
     int hue = clampi((signed char)col_base[2] + col_hue, -128, 127);
+    col_gain[0] = u * 100 / (col_base[0] ? col_base[0] : 1); col_gain[1] = v * 100 / (col_base[1] ? col_base[1] : 1);
     reg_write(0x420, u); reg_write(0x421, v); reg_write(0x422, hue & 0xff);
 }
 static void color_parse(const char *t) {
@@ -456,7 +489,21 @@ static void std_apply(int nib) {
     reg_write(0x401, c & ~0x60); reg_write(0x401, c | 0x60);               // relance du gain et de la coupure couleur
     std_log("après");
     img_secam = nib == 0xc;
+    veil_n = veil_ok = veil_tries = veil_redo = 0;
     if (r == 0) fprintf(stderr, "VSTD %s\n", nib == 0xc ? "secam" : "pal");
+}
+
+/* Voile SECAM (voir veil_check) : aller-retour en PAL, le décodeur se recale au hasard. Il faut rester en PAL
+   quelques trames : un aller-retour immédiat passe inaperçu quand les écritures USB s'enchaînent vite (Mac).
+   Appelée à chaque tour de la boucle principale ; `now` en secondes. */
+static void std_reroll(double now) {
+    static double since;
+    int b = reg_read(0x400);
+    if (b < 0) return;
+    if (veil_redo == 1) {
+        if ((b & 0x0f) != 0xc) { veil_redo = 0; return; }
+        reg_write(0x400, (b & 0xf0) | 4); since = now; veil_redo = 2;
+    } else if (now - since >= 0.1) { reg_write(0x400, (b & 0xf0) | 0xc); veil_redo = 0; }
 }
 
 /* Commandes de l'application sur l'entrée standard, une par ligne : « C sat équilibre teinte », « q ». */
@@ -751,6 +798,7 @@ int main(int argc, char **argv) {
         { char c[256]; ssize_t got = read(0, c, sizeof c); if (got > 0) cmd_feed(c, (int)got); }
 #endif
         if (col_pending) { col_pending = 0; color_apply(); }
+        if (veil_redo) std_reroll(el);
         if (std_pending) { int nib = std_pending; std_pending = 0; std_apply(nib); }
 #ifdef _WIN32
         // commande d'arrêt de l'application, ou application disparue (tube d'entrée fermé)

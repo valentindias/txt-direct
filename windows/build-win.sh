@@ -24,8 +24,9 @@ rsync -a --exclude '/tcl' --exclude '/include' --exclude '/libs' --exclude '/Scr
   deps/python-win/python/ "$R/decoder/python/"
 for w in deps/wheels/*.whl; do unzip -q -o "$w" -d "$R/decoder/site-packages"; done
 rsync -a --exclude '__pycache__' "$V/tt-venv/lib/python3.13/site-packages/teletext" "$R/decoder/site-packages/"
+cp "$V"/vendor/teletext/{antiope,didon_assembly,didon_live}.py "$R/decoder/site-packages/teletext/"   # Antiope
 find "$R/decoder/site-packages" -type d \( -name tests -o -name __pycache__ \) -prune -exec rm -rf {} +   # tests de numpy/scipy inutiles
-cp decoder/run_teletext.py "$R/decoder/"
+cp decoder/run_{teletext,antiope}.py "$R/decoder/"
 mkdir -p "$R/teletext-web"
 cp "$V"/teletext-web/{teletext-base.css,teletext.css,teletext-noscanlines.css,cssswitch.js,bedstead.otf} "$R/teletext-web/"
 

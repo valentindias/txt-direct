@@ -462,25 +462,26 @@ function drawTeletext(ctx, w, h, grid, national, reveal, flashOn, transparent = 
     if (e.hidden || e.ch === 0x20) continue;
     if (e.flash && !flashOn) continue;
     if (e.conceal && !reveal) continue;
-    const x = c * cw, y = r * ch, hh = e.dh ? ch * 2 : ch;
+    const x = c * cw, y = r * ch, hh = e.dh ? ch * 2 : ch, ww = e.dw ? cw * 2 : cw;   // dw, glyph, lined : Antiope seulement
     ctx.fillStyle = TT_RGB[e.fg];
     if (e.mosaic) {
       for (let i = 0; i < 6; i++) if (e.ch & bits[i]) {
-        let bx = x + (i % 2) * cw / 2, bw = cw / 2, by = y + ys[i >> 1] * hh, bh = (ys[(i >> 1) + 1] - ys[i >> 1]) * hh;
+        let bx = x + (i % 2) * ww / 2, bw = ww / 2, by = y + ys[i >> 1] * hh, bh = (ys[(i >> 1) + 1] - ys[i >> 1]) * hh;
         if (e.separated) { bx += cw / 6; bw -= cw / 6; bh -= hh / 10; } else { bw += 0.4; bh += 0.4; }
         ctx.fillRect(bx, by, bw, bh);
       }
-    } else if (e.ch === 0x7F) {
+    } else if (e.ch === 0x7F && !e.glyph) {
       ctx.fillRect(x, y, cw + 0.4, hh + 0.4);
     } else {
       // comme sur Mac : la case = chasse × (hampe + jambage) de la police, étirée pour remplir la cellule
       const m = fontMetrics(ctx);
       ctx.save();
       ctx.translate(x, y);
-      ctx.scale(cw / m.adv, hh / (m.asc + m.desc));
+      ctx.scale(ww / m.adv, hh / (m.asc + m.desc));
       ctx.font = '100px Bedstead, monospace';
-      ctx.fillText(ttChar(e.ch, national), 0, m.asc);
+      ctx.fillText(e.glyph || ttChar(e.ch, national), 0, m.asc);
       ctx.restore();
+      if (e.lined) ctx.fillRect(x, y + hh * 0.94, ww + 0.4, Math.max(1, hh * 0.05));
     }
   }
 }

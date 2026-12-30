@@ -24,6 +24,7 @@ import re
 import shutil
 import signal
 import sys
+import time
 import unicodedata
 from collections import Counter, defaultdict
 
@@ -775,6 +776,16 @@ def cells_json(screen):
              ''.join('%02x' % c[3] for c in row)] for row in grid]
 
 
+def replace(new, old):
+    """In one go. Windows refuses while another program is reading the old file: a few more tries."""
+    for _ in range(50):
+        try:
+            return new.replace(old)
+        except PermissionError:
+            time.sleep(0.1)
+    new.replace(old)
+
+
 def export(pages, folder, name='capture', live=False):
     """Writes the pages; 'live' (recording in progress): only the .json file, replaced in one go."""
     folder = pathlib.Path(folder)
@@ -798,7 +809,7 @@ def export(pages, folder, name='capture', live=False):
         ensure_ascii=False, separators=(',', ':'))
     if live:
         (folder / 'part.json').write_text(data, encoding='utf-8')
-        (folder / 'part.json').replace(folder / f'{name}-antiope.json')
+        replace(folder / 'part.json', folder / f'{name}-antiope.json')
         return len(parts)
     for font in (pathlib.Path(__file__).parents[2] / 'teletext-web', pathlib.Path(__file__).parents[2],
                  pathlib.Path(__file__).parents[3] / 'teletext-web'):
@@ -824,6 +835,7 @@ def main():
     ap.add_argument('output', nargs='?', help='output folder')
     ap.add_argument('--probe', choices=('all', 'last'), help='only tell whether the capture carries Antiope pages')
     ap.add_argument('--live', action='store_true', help='follow a capture being recorded until SIGTERM')
+    ap.add_argument('--stdin', action='store_true', help='with --live: also stop at the end of the standard input')
     ap.add_argument('--resume', help='live.npz file left by --live: only the other frames are read')
     ap.add_argument('--progress', action='store_true', help='print "PROGRESS fraction" lines')
     ap.add_argument('-c', '--card', choices=CARDS, default='cx231xx')
@@ -837,7 +849,7 @@ def main():
         ap.error('output folder missing')
     if a.live:
         from . import didon_live
-        didon_live.follow(a.input, a.output, a.card)
+        didon_live.follow(a.input, a.output, a.card, stdin=a.stdin)
         return
     def step(x):
         if a.progress:

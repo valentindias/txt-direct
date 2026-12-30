@@ -22,6 +22,11 @@ MARGIN = 14 * PACKET            # a passage is trusted this far around the packe
 MOST_STARTS = 800               # references tried in a channel
 FIRST = 24 * PACKET             # and the reference itself this far from its start
 
+BLOCK = 1 << 15                 # Fourier transforms used to compare a page with the whole channel
+STEP = BLOCK - WINDOW
+FREQUENT = 12                   # number of byte values compared that way
+SECTION, OVERLAP = 40000, 10000  # packets of a channel, lost ones included, handled at once (8 minutes or so)
+
 _stream = None                  # one per worker process
 
 
@@ -63,8 +68,16 @@ class Stream(object):
         share = np.maximum(np.bincount(self.bytes[self.known], minlength=128) / max(self.known.sum(), 1), 1e-3)
         self.gain = np.log(MATCH / share) - MISS        # a rare byte in common proves more than a space
         self.where = [np.where(self.bytes == x)[0] for x in range(128)]
-        self.size = 1 << int(np.ceil(np.log2(n + WINDOW)))
-        self.spectrum = np.fft.rfft(self.known.astype(np.float32), self.size)
+        self.blocks = -(-(n + WINDOW) // STEP)
+        counts = np.array([len(w) for w in self.where])
+        self.frequent = [int(x) for x in np.argsort(-counts)[:FREQUENT] if counts[x]]
+        self.spectra = [self.spectrum(self.bytes == x) for x in self.frequent] + [self.spectrum(self.known)]
+
+    def spectrum(self, mask):
+        padded = np.zeros(self.blocks * STEP + WINDOW, np.float32)
+        padded[WINDOW:WINDOW + len(mask)] = mask
+        parts = np.lib.stride_tricks.sliding_window_view(padded, BLOCK)[::STEP]
+        return np.stack([np.fft.rfft(p).astype(np.complex64) for p in parts])
 
     @property
     def loss(self):
@@ -85,21 +98,23 @@ class Stream(object):
 
     def scores(self, page):
         """Log-likelihood that the page starts at each address (shifted by WINDOW)."""
-        n = len(self.bytes)
-        s = np.zeros(n + WINDOW)
-        shifts, gains, size = [], [], 0
-        for x in range(128):
+        # A sum over the pairs of equal bytes (gain), and over the pairs of known bytes (MISS). The few frequent values,
+        # the space above all, make nearly all the pairs: Fourier transforms count them at once, block by block.
+        n = len(self.bytes) + WINDOW
+        total = 0
+        for x, gain, spectrum in zip(self.frequent + [None], [self.gain[x] for x in self.frequent] + [MISS], self.spectra):
+            mask = page >= 0 if x is None else page == x
+            if mask.any():
+                total = total + spectrum * (gain * np.conj(np.fft.rfft(mask.astype(np.float32), BLOCK))).astype(np.complex64)
+        s = np.fft.irfft(total, BLOCK, axis=1)[:, :STEP].ravel()[:n].astype(np.float64)
+        shifts, gains = [], []
+        for x in set(page[page >= 0].tolist()) - set(self.frequent):
             p, q = np.where(page == x)[0], self.where[x]
-            if len(p) and len(q):
+            if len(q):
                 shifts.append((q[None, :] - p[:, None] + WINDOW).ravel())
                 gains.append(np.full(len(shifts[-1]), self.gain[x], np.float32))
-                size += len(shifts[-1])
-            if size > 2000000 or (size and x == 127):
-                s += np.bincount(np.concatenate(shifts), np.concatenate(gains), n + WINDOW)[:n + WINDOW]
-                shifts, gains, size = [], [], 0
-        both = np.fft.irfft(self.spectrum * np.conj(np.fft.rfft((page >= 0).astype(np.float32), self.size)), self.size)
-        s[WINDOW:] += MISS * np.round(both[:n])
-        s[:WINDOW] += MISS * np.round(both[-WINDOW:])
+        if shifts:
+            s += np.bincount(np.concatenate(shifts), np.concatenate(gains), n)[:n]
         return s
 
     def extent(self, page, address):
@@ -210,8 +225,30 @@ def same(a, b):
 
 def assemble(packets, times, residual, jobs=None, min_passages=3, max_lost=0.4, progress=None):
     """Distinct articles of a channel, best first: lists [bytes from SOH, passages, share lost, all the copies]."""
+    number, _ = unwrap(times, NIBBLE[packets[:, 3]].astype(int))
+    firsts = list(range(0, max(int(number[-1]) - OVERLAP, 1), SECTION - OVERLAP))
+    found = []
+    for i, first in enumerate(firsts):
+        part = (number >= first) & (number < first + SECTION if i < len(firsts) - 1 else True)
+        if part.sum() > 1:
+            step = progress and (lambda x, i=i: progress((i + x) / len(firsts)))
+            found += assemble_section(packets[part], times[part], residual[part], jobs, min_passages, max_lost, step)
+    found.sort(key=lambda f: 3 * f[2] - min(f[3], 1.5))
+    out = []
+    for page, n, lost, _ in found:
+        twin = next((o for o in out if same(o[0], page)), None)
+        if twin:
+            twin[3].append(page)
+        else:
+            out.append([page, n, lost, [page]])
+    return out
+
+
+def assemble_section(packets, times, residual, jobs, min_passages, max_lost, progress):
     stream = Stream(packets, times, residual)
     starts = stream.starts()
+    if not starts:
+        return []
     starts = starts[::max(1, -(-len(starts) // MOST_STARTS))]
     jobs = max(1, min(jobs or multiprocessing.cpu_count(), len(starts)))
     # A page is received many times, and each time gives a reference. Two good results are enough: the receptions that
@@ -239,12 +276,4 @@ def assemble(packets, times, residual, jobs=None, min_passages=3, max_lost=0.4, 
                     found.append((page, len(passages), lost, weight))
         pool.close()        # leaving 'with' alone kills the workers, which can block for ever when one is just starting
         pool.join()
-    found.sort(key=lambda f: 3 * f[2] - min(f[3], 1.5))
-    out = []
-    for page, n, lost, _ in found:
-        twin = next((o for o in out if same(o[0], page)), None)
-        if twin:
-            twin[3].append(page)
-        else:
-            out.append([page, n, lost, [page]])
-    return out
+    return found

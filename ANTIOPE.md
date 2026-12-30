@@ -1,7 +1,7 @@
 # Antiope — point de reprise (30 décembre 2026)
 
-Branche `antiope`. Décodeur en ligne de commande, **essayé sur de vraies cassettes**, et intégré à l'app **Mac**
-(pas encore Windows ni Linux).
+Branche `antiope`. Décodeur en ligne de commande, **essayé sur de vraies cassettes**, et intégré aux apps **Mac**
+et **Windows** (Linux : scripts prêts, jamais construit ni essayé).
 
 | Cassette (VGB100) | Durée | Paquets | Pages proposées | Sans octet manquant | 20 octets manquants au plus |
 |---|---|---|---|---|---|
@@ -27,10 +27,12 @@ L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembr
      Teletext Ltd n'est pas reconnu (nom trop général).
    - Reste « ANTIOPE », qui suppose le point 3. Normes C (NABTS) et D (JTES) laissées de côté.
 2. **Vraies captures : fait** (tableau ci-dessus). Reste à regrouper les doublons, séparer les pages mélangées et réduire
-   les lettres fausses. L'assemblage est lent : 3 à 5 min pour 10 min de cassette, avec 5 à 8 processus.
+   les lettres fausses. L'assemblage a été accéléré (31 décembre) :
+   environ 3 min 20 pour la cassette de 1984, avec 6 processus sur un Mac chargé, pour presque les mêmes pages.
 3. **App Mac : fait** (détection, extraction après l'enregistrement, affichage, export). Essayé avec un faux boîtier qui
    rejoue la cassette de 1984 ; **reste à essayer avec le vrai**. Pages affichées pendant
-   l'enregistrement (`vendor/teletext/didon_live.py`). Restent aussi : Windows et Linux.
+   l'enregistrement (`vendor/teletext/didon_live.py`). **App Windows : fait**, extraction essayée
+   avec le vrai boîtier (TF1, 20 juillet 1984). Reste Linux.
 4. Émission d'Antiope dans TXT-INJECT ; `tests/antiope_signal.py` peut servir de base.
 
 ## Utiliser
@@ -49,13 +51,26 @@ tests/antiope.sh                                                                
 
 ## Dans l'app Mac (`app/antiope.swift`, `AppModel`)
 - **Détection** : `--probe last` sur les 100 dernières images, 12 s après le début puis toutes les 15 s ; `--probe all` sur des
-  extraits répartis dans le fichier pour « Extraire ». Critère : une voie avec au moins 20 paquets pleins (32 octets). Le
+  extraits répartis dans le fichier pour « Extraire ». Critère : une voie avec au moins 8 paquets pleins (32 octets). Le
   télétexte ordinaire et les simples identifications de réseau (France 3 : voies 410 et 063) n'y arrivent pas.
 - **Reconnue en direct** : le décodeur de télétexte est arrêté (il ne donnerait que du charabia), `--live` lit la suite et
   montre des pages provisoires ; à la fin, l'extraction complète reprend ses paquets (`--resume`).
   Reconnue trop tard : l'extraction suit celle du télétexte. Le `.vbi` n'est alors jamais supprimé, même si le réglage le demande.
 - **Résultat** : dossier `<capture>-antiope/`, avec `index.html`, un `.txt` par page, `.didon`, `.npz` et `<capture>-antiope.json` (lu par l'app, à envoyer à MDT par l'onglet 6 ou par l'import du site ; s'ouvre aussi seul, sans le `.vbi`, dans l'onglet 3).
 - Bouton « TELETEXTE » : extraction ordinaire quand même, pour une cassette qui porte les deux.
+
+## Dans l'app Windows (`windows/app/antiope.js`, `renderer.js`, `windows/decoder/run_antiope.py`)
+- Même fonctionnement que sur Mac. Windows n'a pas de SIGTERM : `--live --stdin` s'arrête quand l'entrée standard se ferme.
+  Ne jamais lire cette entrée dans un fil bloquant : les processus fils ne démarrent plus (`input_closed()` la sonde).
+
+## Couleur SECAM de l'aperçu (`native/vgbcapture.c`)
+- En passant en SECAM, la puce se cale une fois sur deux dans un mauvais état (voile violet), avec les mêmes registres.
+  La colonne de gauche, noire, le trahit : `veil_check()` la surveille et `std_reroll()` repasse par PAL (au moins 0,1 s), 16 fois au plus.
+  Essayé avec une seule cassette et un seul magnétoscope.
+
+## Magazines (listes TDF de 1981-1982 et de mars 1985)
+- TF1 : 1 Vision Plus puis Antiope 1, 4 Route, 7 Météo (Antenne 2 en 1981). Antenne 2 : 2 (1982), 123 (1985). FR3 : 5 (1981).
+  Canal+ : 0, 22, 75. Sous-titres : magazine 96, page 10. 061, 063 et B01 n'y figurent pas.
 
 ## Le format en bref
 - 6,203125 Mbit/s, 320 bits par ligne : `55 55 E7`, préfixe de 5 octets en Hamming 8/4 (voie sur 3, indice de
@@ -69,6 +84,8 @@ tests/antiope.sh                                                                
   essayées, puis suivies le long de la ligne. Sans cela, le décodeur glisse d'un bit (`E` lu `K`).
 - **Assemblage** : pour les voies qui perdent plus de 15 % des paquets. L'indice de continuité et l'heure donnent la place de
   chaque paquet, les réceptions d'une même page sont alignées, puis chaque octet est voté.
+  Presque tout le temps part dans la recherche des réceptions : FFT pour les octets fréquents, comptage pour les autres.
+  Les longues bandes sont découpées en sections d'environ 8 min qui se chevauchent.
 - Essai « abîmée » : 3 paquets sur 4 perdus, 12 pages exactes sur 12 avec 32 passages (8 sur 12 avec 24).
 
 ## Pièges

@@ -9,6 +9,7 @@ import os
 import pathlib
 import queue
 import signal
+import sys
 import time
 
 import numpy as np
@@ -21,6 +22,30 @@ BEFORE = 1500           # frames read before the moment when the signal was reco
 WINDOW = 5 * 60 * 25    # frames in which the passages of a page are looked for; older pages are kept as they are
 ROUND = 15.0            # seconds spent on the assembly before the pages are shown again
 ENOUGH = 100            # packets below which a channel is not shown: most of them are misread addresses
+
+
+def low_priority():
+    if hasattr(os, 'nice'):
+        os.nice(10)
+    else:               # Windows
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetPriorityClass.argtypes = ctypes.c_void_p, ctypes.c_uint32
+        kernel.SetPriorityClass(kernel.GetCurrentProcess(), 0x4000)     # BELOW_NORMAL_PRIORITY_CLASS
+
+
+def input_closed():
+    """Has the application closed our standard input? Never waits: on Windows, a thread blocked on it would also block
+    the start of the other process."""
+    if os.name != 'nt':
+        import select
+        return bool(select.select([0], [], [], 0)[0]) and not os.read(0, 4096)
+    import ctypes
+    import msvcrt
+    peek = ctypes.windll.kernel32.PeekNamedPipe
+    peek.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32] + [ctypes.c_void_p] * 3
+    return not peek(msvcrt.get_osfhandle(0), None, 0, None, None, None)
 
 
 class Channel(object):
@@ -99,10 +124,10 @@ def results(channels):
 
 
 def assembler(inbox, folder, name):
-    os.nice(10)
+    low_priority()
     signal.signal(signal.SIGINT, signal.SIG_IGN)
-    channels, parent = {}, os.getppid()
-    while os.getppid() == parent:
+    channels, parent = {}, multiprocessing.parent_process()
+    while parent.is_alive():
         try:
             news = [inbox.get(timeout=2)]
         except queue.Empty:
@@ -127,8 +152,9 @@ def assembler(inbox, folder, name):
             print('PAGES', pages, flush=True)
 
 
-def follow(path, folder, card='cx231xx', start=None):
-    """Reads the capture while it grows, until SIGTERM. The packets are left in <folder>/live.npz."""
+def follow(path, folder, card='cx231xx', start=None, stdin=False):
+    """Reads the capture while it grows, until SIGTERM, or the end of the standard input (stdin=True: Windows has no
+    SIGTERM). The packets are left in <folder>/live.npz."""
     path, folder = pathlib.Path(path), pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     stopping = []
@@ -137,13 +163,13 @@ def follow(path, folder, card='cx231xx', start=None):
     inbox = context.Queue()
     worker = context.Process(target=assembler, args=(inbox, str(folder), path.stem), daemon=True)
     worker.start()
-    os.nice(10)
+    low_priority()
     _, length, lines, _ = antiope.CARDS[card]
     size = lambda: path.stat().st_size // (length * lines)
     first = max(0, size() - BEFORE if start is None else start) // CHUNK * CHUNK
     frame, found = first, []
     try:
-        while not stopping and os.getppid() == parent:
+        while not stopping and os.getppid() == parent and not (stdin and input_closed()):
             if size() < frame + CHUNK:
                 time.sleep(0.3)
                 continue
@@ -158,5 +184,6 @@ def follow(path, folder, card='cx231xx', start=None):
     packets, times, residual = map(np.concatenate, zip(*found)) if found else (np.zeros((0, antiope.SIZE), np.uint8), np.zeros(0), np.zeros(0))
     part = folder / 'part.npz'
     np.savez(part, first=first, last=frame, packets=packets, times=times, residual=residual)
-    part.replace(folder / 'live.npz')
+    antiope.replace(part, folder / 'live.npz')
+    sys.stdout.flush()
     os._exit(0)         # without waiting for the queue of a worker that is gone
