@@ -35,8 +35,7 @@ probable sur la ligne entière (Viterbi, parité et Hamming), avec une réponse 
 - Lignes de mire écartées par l'absence de salve de synchronisation (`has_runin`).
 
 ## À faire
-0. Italien intégré à `main` le 30 décembre : **2.1.3 à construire et publier** (Mac Mini, accord de Valentin).
-   Ensuite l'Antiope et la norme affichée à gauche de l'heure : voir `ANTIOPE.md`, branche `antiope`.
+0. **Antiope et norme affichée à gauche de l'heure : voir `ANTIOPE.md`**, branche `antiope`.
 1. Essayer le décodage précis en capture réelle et sur un `.vbi` d'un autre testeur ; il reste des fautes sur les lignes faibles.
 2. Essais manquants pour la 2.1.2 : USB-Live 2, Linux avec un vrai boîtier, capture dans l'app Mac.
 3. Réextraire les anciens `.vbi` avec la 2.1.2.

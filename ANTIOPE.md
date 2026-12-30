@@ -7,8 +7,7 @@ cassette, pas encore dans l'app.
 L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembre).
 - `tr(...)` et `say(...)` (Windows, Linux) prennent **6 textes** : fr, en, pt, es, de, it. Tout nouveau texte doit les avoir tous.
 - Corrigé dans `main` : le journal Windows/Linux n'avait pas l'italien et affichait « undefined » à chaque ligne.
-- **2.1.3 à sortir depuis `main`, sur le Mac Mini, sans attendre l'Antiope** : italien, bouton « Grabar », liste des captures
-  de l'onglet MDT. Fermer ensuite le ticket n° 1. Demander l'accord de Valentin avant de publier.
+- **2.1.3 publiée le 30 décembre** depuis `main`, sans l'affichage de la norme ni l'Antiope (prévus pour la version suivante).
 
 ## À faire, dans l'ordre
 1. **Norme reçue à gauche de l'heure : fait** (Mac, Windows, Linux) pour le télétexte, `TELETEXTE · CEEFAX`.
