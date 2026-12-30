@@ -38,7 +38,7 @@ probable sur la ligne entière (Viterbi, parité et Hamming), avec une réponse 
 ## À faire
 0. **Retours des testeurs sur la 2.2.0** (Windows, USB-Live 2).
 1. Antiope : trier aussi les pages provisoires affichées pendant l'enregistrement ; réduire les lettres fausses.
-2. Linux : essayer la 2.2.0, jamais lancée.
+2. Linux : essayer la 2.2.0 avec un vrai boîtier (interface et extraction Antiope vues dans la VM seulement).
 3. Proposé, pas décidé : ajouter RTBF et TV1 (`tt-TV1`) aux services reconnus.
 4. Faire relire l'italien par un italophone.
 5. Essais manquants pour la 2.2.0 : USB-Live 2, Linux avec un vrai boîtier, retour SECAM → PAL pendant une capture.

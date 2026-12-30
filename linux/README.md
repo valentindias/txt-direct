@@ -38,4 +38,5 @@ Prérequis (dans `deps/`, hors dépôt) :
 - interface : s'ouvre et s'affiche correctement (Xvfb).
 - Sous Rosetta, le décodage à plusieurs processus se bloque ; le même code en ARM natif fonctionne
   (fork comme spawn). À confirmer sur un vrai PC x64.
-- 2.1.1, 2.1.2, 2.1.3 et 2.2.0 : seulement construites (aucune exécution sous Linux, aucun essai avec un vrai boîtier).
+- 2.1.1, 2.1.2 et 2.1.3 : seulement construites (aucune exécution sous Linux).
+- 2.2.0 : dans la VM, interface démarrée et extraction Antiope avec les mêmes 97 pages que sur Mac. Aucun essai avec un vrai boîtier.

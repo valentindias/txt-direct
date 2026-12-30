@@ -1,4 +1,4 @@
-﻿TXT-DIRECT pour Windows (version d'essai)
+﻿TXT-DIRECT pour Windows
 ==========================================
 
 Capture des lignes VBI des cassettes VHS et extraction du télétexte.
@@ -25,7 +25,7 @@ En cas de problème : onglet 4 JOURNAL → « Exporter le journal… », et envo
 
 -------------------------------------------------------------------------------
 
-TXT-DIRECT para Windows (versão de teste)
+TXT-DIRECT para Windows
 =========================================
 
 Captura das linhas VBI das cassetes VHS e extração do teletexto.
@@ -52,7 +52,7 @@ Em caso de problema: separador 4 REGISTO → « Exportar o registo… » e envia
 
 -------------------------------------------------------------------------------
 
-TXT-DIRECT for Windows (test version)
+TXT-DIRECT for Windows
 =====================================
 
 1. Unzip, run TXT-DIRECT.exe (SmartScreen: "More info" → "Run anyway").
