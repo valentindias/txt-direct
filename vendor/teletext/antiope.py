@@ -304,14 +304,26 @@ def read_vbi(path, *args, **kwargs):
     return read_vbi_timed(path, *args, **kwargs)[:2]
 
 
-def read_vbi_timed(path, card='cx231xx', jobs=None, frames_per_chunk=100, progress=None):
-    """Lines used, packets, time of each one (in frames), and its residual."""
+def read_vbi_timed(path, card='cx231xx', jobs=None, frames_per_chunk=100, progress=None, resume=None):
+    """Lines used, packets, time of each one (in frames), and its residual. 'resume': file left by didon_live.py."""
     _, length, lines, _ = CARDS[card]
     frames = pathlib.Path(path).stat().st_size // (length * lines)
     tasks = [(str(path), card, f, min(frames_per_chunk, frames - f)) for f in range(0, frames, frames_per_chunk)]
     used, packets, times, residuals = Counter(), [], [], []
+    known = None
+    if resume and pathlib.Path(resume).exists():
+        with np.load(resume) as z:
+            known = {k: z[k] for k in z.files}
+        first, last = int(known['first']), int(known['last'])
+        if first % frames_per_chunk or last % frames_per_chunk or not first < last <= frames:
+            known = None
+        else:
+            tasks = [t for t in tasks if not first <= t[2] < last]
+            before = sum(t[2] < first for t in tasks)
     with multiprocessing.get_context('spawn').Pool(jobs) as pool:
         for i, (rows, p, t, r) in enumerate(pool.imap(_chunk, tasks)):
+            if known and i == before:
+                packets.append(known['packets']); times.append(known['times']); residuals.append(known['residual'])
             used += rows
             packets.append(p)
             times.append(t)
@@ -320,6 +332,8 @@ def read_vbi_timed(path, card='cx231xx', jobs=None, frames_per_chunk=100, progre
                 progress(i + 1, len(tasks))
         pool.close()
         pool.join()
+    if known and before == len(tasks):
+        packets.append(known['packets']); times.append(known['times']); residuals.append(known['residual'])
     if not packets:
         return used, np.zeros((0, SIZE), np.uint8), np.zeros(0), np.zeros(0)
     return used, np.concatenate(packets), np.concatenate(times), np.concatenate(residuals)
@@ -710,13 +724,16 @@ def decode_timed(packets, times, residual, jobs=None, max_loss=0.15, progress=No
 PROBE_FRAMES, PROBE_PACKETS = 100, 8        # a worn tape may give only 10 full packets in 100 frames; ordinary teletext, 1 or 2 by chance
 
 
-def _probe(args):
+def full_packets(packets):
     """Full packets of the busiest channel. Network labels (short packets) and ordinary teletext do not count."""
-    packets = _chunk(args)[1]
     prefix = NIBBLE[packets[:, :5]]
     prefix = prefix[(prefix >= 0).all(1)]
     full = Counter('%X%X%X' % tuple(n[:3]) for n in prefix if LENGTHS[n[4]] == 32)
     return max(full.values(), default=0)
+
+
+def _probe(args):
+    return full_packets(_chunk(args)[1])
 
 
 def probe(path, card='cx231xx', jobs=None, last=False):
@@ -758,7 +775,8 @@ def cells_json(screen):
              ''.join('%02x' % c[3] for c in row)] for row in grid]
 
 
-def export(pages, folder, name='capture'):
+def export(pages, folder, name='capture', live=False):
+    """Writes the pages; 'live' (recording in progress): only the .json file, replaced in one go."""
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     parts, services, names = [], {}, defaultdict(Counter)
@@ -767,13 +785,21 @@ def export(pages, folder, name='capture'):
         lost = int((body < 0).sum())
         file = f'{channel}-{number}-{version}'
         text = screen.text()
-        (folder / f'{file}.txt').write_text('\n'.join(text) + '\n', encoding='utf-8')
-        parts.append(f'<section>Canal {channel}, page {number}, version {version} — {copies} réceptions, '
+        if not live:
+            (folder / f'{file}.txt').write_text('\n'.join(text) + '\n', encoding='utf-8')
+        parts.append(live or f'<section>Canal {channel}, page {number}, version {version} — {copies} réceptions, '
                      f'{lost} octets perdus{screen.html()}</section>')
         label = text[0].strip(' @\ufffd')
         if re.fullmatch(r"[A-Z0-9][A-Z0-9 .'-]{3,24}", label):       # service row, without reading errors as far as can be told
             names[channel][re.sub(' +', ' ', label)] += 2 if number in ('000', '200') else 1
         services.setdefault(channel, []).append(dict(page=number, version=version, copies=copies, lost=lost, rows=cells_json(screen)))
+    data = json.dumps({'format': 'antiope', 'services': [
+        dict(channel=c, name=next((n for n, k in names[c].most_common(1) if k > (2 if live else 1)), ''), pages=p) for c, p in services.items()]},
+        ensure_ascii=False, separators=(',', ':'))
+    if live:
+        (folder / 'part.json').write_text(data, encoding='utf-8')
+        (folder / 'part.json').replace(folder / f'{name}-antiope.json')
+        return len(parts)
     for font in (pathlib.Path(__file__).parents[2] / 'teletext-web', pathlib.Path(__file__).parents[2],
                  pathlib.Path(__file__).parents[3] / 'teletext-web'):
         if (font / 'bedstead.otf').exists():
@@ -781,9 +807,7 @@ def export(pages, folder, name='capture'):
             break
     (folder / 'index.html').write_text(f'<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><title>Antiope</title><style>{STYLE}</style>'
                                        f'<main>{"".join(parts)}</main></html>', encoding='utf-8')
-    (folder / f'{name}-antiope.json').write_text(json.dumps({'format': 'antiope', 'services': [
-        dict(channel=c, name=next((n for n, k in names[c].most_common(1) if k > 1), ''), pages=p) for c, p in services.items()]},
-        ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    (folder / f'{name}-antiope.json').write_text(data, encoding='utf-8')
     return len(parts)
 
 
@@ -799,6 +823,8 @@ def main():
     ap.add_argument('input', help='.vbi capture, or .didon packets')
     ap.add_argument('output', nargs='?', help='output folder')
     ap.add_argument('--probe', choices=('all', 'last'), help='only tell whether the capture carries Antiope pages')
+    ap.add_argument('--live', action='store_true', help='follow a capture being recorded until SIGTERM')
+    ap.add_argument('--resume', help='live.npz file left by --live: only the other frames are read')
     ap.add_argument('--progress', action='store_true', help='print "PROGRESS fraction" lines')
     ap.add_argument('-c', '--card', choices=CARDS, default='cx231xx')
     ap.add_argument('-j', '--jobs', type=int)
@@ -809,6 +835,10 @@ def main():
         return
     if not a.output:
         ap.error('output folder missing')
+    if a.live:
+        from . import didon_live
+        didon_live.follow(a.input, a.output, a.card)
+        return
     def step(x):
         if a.progress:
             print('PROGRESS %.3f' % x, flush=True)
@@ -819,7 +849,7 @@ def main():
         extra = pathlib.Path(a.input).with_suffix('.npz')
         timed = np.load(extra) if extra.exists() else None
     else:
-        used, packets, times, residual = read_vbi_timed(a.input, a.card, a.jobs, progress=lambda i, n: step(i / n * 0.35) if a.progress else print(f'\r{i}/{n}', end='', file=sys.stderr))
+        used, packets, times, residual = read_vbi_timed(a.input, a.card, a.jobs, resume=a.resume, progress=lambda i, n: step(i / n * 0.35) if a.progress else print(f'\r{i}/{n}', end='', file=sys.stderr))
         packets.tofile(out / (pathlib.Path(a.input).stem + '.didon'))
         timed = dict(times=times, residual=residual)
         np.savez_compressed(out / (pathlib.Path(a.input).stem + '.npz'), **timed)

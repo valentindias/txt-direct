@@ -1,5 +1,5 @@
 """Essai de bout en bout du décodeur Antiope sur un signal de synthèse. Voir tests/antiope.sh"""
-import pathlib, sys
+import pathlib, subprocess, sys, threading, time
 import numpy as np
 from antiope_signal import *
 from teletext import antiope
@@ -94,6 +94,33 @@ def damaged(folder, used, opts):
     return good < 11
 
 
+def live(folder):
+    """La même cassette pendant son enregistrement, puis l'extraction qui reprend ce qui a été lu."""
+    data, vbi, out = (folder / 'abimee.vbi').read_bytes(), folder / 'direct.vbi', folder / 'direct'
+    size = 36 * 1440
+    cut = len(data) // size * 6 // 10 * size
+    vbi.write_bytes(data[:cut])
+    p = subprocess.Popen([sys.executable, '-m', 'teletext.antiope', '--live', str(vbi), str(out)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    lines = []
+    reader = threading.Thread(target=lambda: lines.extend(p.stdout), daemon=True)
+    reader.start()
+    with open(vbi, 'ab') as f:
+        for a in range(cut, len(data), 700000):         # sans égard pour les limites d'images
+            f.write(data[a:a + 700000]); f.flush(); time.sleep(0.02)
+    end = time.time() + 60
+    last = f'LIVE {len(data) // size // 100 * 100} '
+    while time.time() < end and not (any(l.startswith(last) for l in lines) and lines[-1].startswith('PAGES')):
+        time.sleep(0.2)
+    p.terminate()
+    code = p.wait(20)
+    shown = [int(l.split()[1]) for l in lines if l.startswith('PAGES')]
+    full, resumed = antiope.read_vbi_timed(vbi), antiope.read_vbi_timed(vbi, resume=out / 'live.npz')
+    alike = all(np.array_equal(a, b) for a, b in zip(full[1:], resumed[1:]))
+    known = len(np.load(out / 'live.npz')['packets']) if (out / 'live.npz').exists() else 0
+    print(f'en direct  {shown[-1] if shown else 0} pages montrées ; reprise de {known} paquets sur {len(full[1])}, résultat identique : {"oui" if alike else "NON"}')
+    return code != 0 or not shown or shown[-1] < 10 or not alike or not known
+
+
 def main(folder):
     language()
     sent = pages()
@@ -128,6 +155,7 @@ def main(folder):
         if name == 'vhs':
             antiope.export(antiope.decode_packets(got), folder / 'html')
     failed |= damaged(folder, used, dict(vhs, clock=0.003))
+    failed |= live(folder)
     # télétexte ordinaire (6,9375 Mbit/s, code 27) et bruit seul : rien ne doit être pris pour de l'Antiope
     rng = np.random.default_rng(2)
     vbi = noise(rng, 100)

@@ -656,11 +656,14 @@ struct ContentView: View {
             if m.isDecoding && m.liveDecoding && m.decodeLag >= 60 {
                 TTHint(text: tr("Le décodage prend du retard : il continuera après l'arrêt, rien n'est perdu.", "Decoding is falling behind: it will continue after stopping, nothing is lost.", "A descodificação está atrasada: continuará depois de parar, nada se perde.", "La decodificación va con retraso: continuará tras la parada, no se pierde nada.", "Die Dekodierung hängt hinterher: Sie läuft nach dem Stopp weiter, nichts geht verloren.", "La decodifica è in ritardo: continuerà dopo l'arresto, non si perde nulla."), color: TT.yellow)
             }
-            if !m.antiope.isEmpty && !m.isDecoding { antiopeRow }
+            if !m.antiope.isEmpty && (!m.isDecoding || m.antiopeProvisional) { antiopeRow }
             if !m.ttPages.isEmpty {
                 HStack(spacing: 8) {
                     TTChip(text: ttUpper(tr("INDEX", "INDEX", "ÍNDICE", "ÍNDICE", "INDEX", "INDICE")), bg: TT.yellow)
                     TTText(tr("\(m.ttPages.count) pages reçues", "\(m.ttPages.count) pages received", "\(m.ttPages.count) páginas recebidas", "\(m.ttPages.count) páginas recibidas", "\(m.ttPages.count) Seiten empfangen", "\(m.ttPages.count) pagine ricevute"), size: 13, color: TT.yellow, upper: true)
+                    if m.showAntiope && m.antiopeProvisional {
+                        TTText(tr("provisoires, elles se complètent encore", "provisional, still filling in", "provisórias, ainda a completar-se", "provisionales, aún se completan", "vorläufig, werden noch ergänzt", "provvisorie, si completano ancora"), size: 11, color: TT.magenta)
+                    }
                     Spacer()
                     TTText(tr("3 chiffres = page · ↑↓ · ←→ · R", "3 digits = page · ↑↓ · ←→ · R", "3 algarismos = página · ↑↓ · ←→ · R", "3 cifras = página · ↑↓ · ←→ · R", "3 Ziffern = Seite · ↑↓ · ←→ · R", "3 cifre = pagina · ↑↓ · ←→ · R"), size: 11, color: TT.dim)
                 }
@@ -911,7 +914,7 @@ struct TeletextPanel: View {
 
     var placeholder: String? {
         if m.showAntiope && m.ttPages.isEmpty {
-            if m.isCapturing { return tr("Signal Antiope reçu.\n\nLes pages seront reconstituées\naprès l'enregistrement.", "Antiope signal received.\n\nThe pages will be rebuilt\nafter the recording.", "Sinal Antiope recebido.\n\nAs páginas serão reconstituídas\ndepois da gravação.", "Señal Antiope recibida.\n\nLas páginas se reconstruirán\ndespués de la grabación.", "Antiope-Signal empfangen.\n\nDie Seiten werden nach\nder Aufnahme rekonstruiert.", "Segnale Antiope ricevuto.\n\nLe pagine saranno ricostruite\ndopo la registrazione.") }
+            if m.isCapturing { return tr("Signal Antiope reçu.\n\nPremières pages\ndans la minute…", "Antiope signal received.\n\nFirst pages\nwithin a minute…", "Sinal Antiope recebido.\n\nPrimeiras páginas\ndentro de um minuto…", "Señal Antiope recibida.\n\nPrimeras páginas\nen un minuto…", "Antiope-Signal empfangen.\n\nErste Seiten\ninnerhalb einer Minute…", "Segnale Antiope ricevuto.\n\nPrime pagine\nentro un minuto…") }
             if m.isDecoding { return tr("Reconstitution des pages Antiope…", "Rebuilding the Antiope pages…", "A reconstituir as páginas Antiope…", "Reconstruyendo las páginas Antiope…", "Antiope-Seiten werden rekonstruiert…", "Ricostruzione delle pagine Antiope…") }
             return tr("Aucune page Antiope extraite.", "No Antiope page extracted.", "Nenhuma página Antiope extraída.", "Ninguna página Antiope extraída.", "Keine Antiope-Seite extrahiert.", "Nessuna pagina Antiope estratta.")
         }
@@ -948,7 +951,7 @@ struct TeletextPanel: View {
                     TTText(m.ttSource, size: 11, color: TT.dim).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 4)
-                if m.liveDecoding {
+                if m.liveDecoding || (m.showAntiope && m.isCapturing && !m.antiope.isEmpty) {
                     TTChip(text: tr("DIRECT", "LIVE", "DIRETO", "DIRECTO", "LIVE", "DIRETTA"), bg: TT.red, fg: TT.white, size: 12)
                 }
                 if let info = m.ttCurrent, info.subs.count > 1 {

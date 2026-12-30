@@ -10,6 +10,8 @@ let antiopeBin: URL = {
 struct AntiopePage {
     let version: Int, copies: Int, lost: Int
     let cells: [[TTCell]]
+    /// Caractères lus, sans les espaces ni les manques.
+    var visible: Int { cells.reduce(0) { $0 + $1.reduce(0) { $0 + ($1.hidden || $1.glyph == "\u{FFFD}" || ($1.ch == 0x20 && $1.glyph == nil) ? 0 : 1) } } }
 }
 
 struct AntiopeService {
@@ -18,8 +20,14 @@ struct AntiopeService {
     var list: [TTPageInfo] { pages.keys.sorted().map { TTPageInfo(page: $0, subs: Array(0..<pages[$0]!.count)) } }
     var count: Int { pages.values.reduce(0) { $0 + $1.count } }
     var label: String { name.isEmpty ? channel : name }
-    /// Faux pour une voie mal lue : sans nom, une seule page, et presque vide.
-    var readable: Bool { !name.isEmpty || count > 1 || pages.values.contains { $0.contains { $0.lost <= 100 } } }
+    /// Faux pour une voie mal lue : sans nom, et avec une seule page trouée ou rien que des pages presque vides.
+    let readable: Bool
+
+    init(channel: String, name: String, pages: [Int: [AntiopePage]]) {
+        self.channel = channel; self.name = name; self.pages = pages
+        let all = pages.values.flatMap { $0 }
+        readable = !name.isEmpty || all.contains { ($0.lost <= 100 || all.count > 1) && $0.visible >= 40 }
+    }
 }
 
 /// Numéro donné aux pages dont l'en-tête n'a pas pu être lu.
@@ -78,6 +86,54 @@ func probeAntiope(_ vbi: URL, last: Bool) -> Bool {
     return r.0 == 0 && r.1.contains("ANTIOPE 1")
 }
 
+/// Lecture pendant l'enregistrement (basse priorité, un à deux cœurs) : pages provisoires dans un dossier temporaire,
+/// et paquets déjà lus (live.npz) laissés à l'extraction finale.
+final class AntiopeLive: @unchecked Sendable {
+    let vbi: URL
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("txt-antiope-" + UUID().uuidString)
+    private let process = Process()
+    private var pagesFile: URL { folder.appendingPathComponent(vbi.deletingPathExtension().lastPathComponent + "-antiope.json") }
+
+    /// `onSignal` : des paquets Antiope viennent d'être lus ; `onPages` : nouvelle version des pages.
+    init?(vbi: URL, onSignal: @escaping @Sendable () -> Void, onPages: @escaping @Sendable ([AntiopeService]) -> Void) {
+        self.vbi = vbi
+        let file = pagesFile, out = Pipe(), lines = LineBuffer()
+        process.executableURL = antiopeBin
+        process.arguments = ["--live", vbi.path, folder.path]
+        process.currentDirectoryURL = resDir
+        process.environment = toolEnvironment
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        out.fileHandleForReading.readabilityHandler = { h in
+            let d = h.availableData
+            if d.isEmpty { h.readabilityHandler = nil; return }
+            var pages = false
+            for l in lines.append(d) {
+                let w = l.split(separator: " ")
+                if w.first == "LIVE", w.count == 3, (Int(w[2]) ?? 0) >= 8 { onSignal() }
+                if w.first == "PAGES" { pages = true }
+            }
+            if pages { onPages(loadAntiopeFile(file)) }
+        }
+        do { try process.run() } catch { return nil }
+        ChildRegistry.shared.add(process)
+    }
+
+    /// Bloquant (une à trois secondes) : arrête la lecture et renvoie le fichier des paquets lus.
+    func finish() -> URL? {
+        if process.isRunning { process.terminate() }
+        let limit = Date().addingTimeInterval(20)
+        while process.isRunning && Date() < limit { usleep(50_000) }
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        process.waitUntilExit()
+        ChildRegistry.shared.remove(process)
+        let f = folder.appendingPathComponent("live.npz")
+        return FileManager.default.fileExists(atPath: f.path) ? f : nil
+    }
+
+    func clean() { try? FileManager.default.removeItem(at: folder) }
+}
+
 /// Extraction des pages. Bloquant ; renvoie nil si tout s'est bien passé, sinon un message d'erreur.
 final class AntiopeJob: @unchecked Sendable {
     private let lock = NSLock()
@@ -90,11 +146,11 @@ final class AntiopeJob: @unchecked Sendable {
         if let p, p.isRunning { p.terminate() }
     }
 
-    func run(vbi: URL, folder: URL, progress: @escaping @Sendable (Double) -> Void) -> String? {
+    func run(vbi: URL, folder: URL, resume: URL? = nil, progress: @escaping @Sendable (Double) -> Void) -> String? {
         let p = Process()
         p.executableURL = antiopeBin
         // deux cœurs laissés libres : le Mac reste utilisable
-        p.arguments = ["--progress", "-j", String(max(2, ProcessInfo.processInfo.activeProcessorCount - 2)), vbi.path, folder.path]
+        p.arguments = ["--progress", "-j", String(max(2, ProcessInfo.processInfo.activeProcessorCount - 2))] + (resume.map { ["--resume", $0.path] } ?? []) + [vbi.path, folder.path]
         p.currentDirectoryURL = resDir
         p.environment = toolEnvironment
         let out = Pipe(), err = Pipe()

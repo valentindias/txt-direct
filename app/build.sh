@@ -27,7 +27,7 @@ PYTHONPATH="$D/site-packages" PYTHONDONTWRITEBYTECODE=1 exec "$PY" -s -c 'import
 TT
 chmod +x "$APP/Contents/Resources/decoder/teletext"
 # Décodeur Antiope : pris dans vendor/ (il n'est pas dans tt-venv)
-cp ../vendor/teletext/antiope.py ../vendor/teletext/didon_assembly.py "$APP/Contents/Resources/decoder/site-packages/teletext/"
+cp ../vendor/teletext/antiope.py ../vendor/teletext/didon_assembly.py ../vendor/teletext/didon_live.py "$APP/Contents/Resources/decoder/site-packages/teletext/"
 cat > "$APP/Contents/Resources/decoder/antiope" <<'TT'
 #!/bin/sh
 D="$(cd "$(dirname "$0")" && pwd)"
