@@ -3,6 +3,9 @@
 Branche `antiope`. Décodeur en ligne de commande, **essayé seulement sur un signal de synthèse** : jamais sur une vraie
 cassette, pas encore dans l'app.
 
+Mise à jour du 30/12/2026 : premier vrai signal Didon lu, sur une cassette France 3 (VGB100, 17 s) : 332 paquets, canaux
+410 et 063, une page très courte « FR3.NAT1 ». Toujours aucune vraie page Antiope (mise en page, couleurs).
+
 ## Langues : fait
 L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembre).
 - `tr(...)` et `say(...)` (Windows, Linux) prennent **6 textes** : fr, en, pt, es, de, it. Tout nouveau texte doit les avoir tous.

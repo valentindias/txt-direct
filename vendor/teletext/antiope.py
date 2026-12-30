@@ -34,11 +34,12 @@ LENGTHS = (0, 1, 2, 3, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48)     # data 
 
 # capture formats: sample rate, samples per line, lines per frame, range where the line may start (samples)
 CARDS = {
-    'cx231xx': (27000000.0, 1440, 36, (-8, 64)),
+    'cx231xx': (27000000.0, 1440, 36, (-24, 64)),    # FR3 on a VGB100: the run-in begins before the first sample
     'bt8x8': (35468950.0, 2048, 32, (40, 200)),
 }
 SURE = 0.8                      # likeness that ordinary teletext does not reach (0.77 at most in 6000 lines)
 LIKENESS = 0.75                 # likeness to run-in + framing code below which a line is not Didon
+SHORTEST = 8                    # data bytes always checked, so that a few bits are never enough to accept a line
 REJECT = 0.36                   # residual above which a line is not Didon or not readable (ordinary teletext: 0.37 and more)
 
 ODD = np.array([bin(i).count('1') & 1 for i in range(256)], bool)
@@ -138,6 +139,16 @@ def fix_prefix(y, packets, h):
         packets[:, j] = HAMMING[np.argmin(errors, axis=0)]
 
 
+def useful_residual(error, packets):
+    """Residual of each line up to the end of its data: after a short packet the line goes back to black."""
+    size = np.array(LENGTHS)[NIBBLE[packets[:, 4]]]
+    end = np.where(size > 32, NBITS - 4, np.minimum(24 + 8 * (5 + np.maximum(size, SHORTEST)), NBITS - 4))
+    keep = (np.arange(NBITS) >= 24) & (np.arange(NBITS) < end[:, None])
+    count = keep.sum(1)
+    mean = (error * keep).sum(1) / count
+    return np.sqrt((((error - mean[:, None]) ** 2) * keep).sum(1) / count)
+
+
 class Demodulator(object):
     """Finds the Didon lines of a block of raw lines and reads them; follows the response of the tape."""
 
@@ -200,7 +211,7 @@ class Demodulator(object):
             c = np.linalg.solve(mt @ m + np.eye(3) * 1e-2, mt @ x[:, 8:-4, None])[:, :, 0]
             z = (x - c[:, 1:2] - c[:, 2:3] * ramp) / np.maximum(c[:, :1], 1)
             y = z - a @ far
-        return packets, (z - p - self.h[-1])[:, 24:-4].std(1), z
+        return packets, useful_residual(z - p - self.h[-1], packets), z
 
     def _learn(self, packets, residual, z, sure):
         good = residual <= max(0.2, np.quantile(residual, 0.4))
