@@ -1,7 +1,7 @@
 # Point de reprise — 30 décembre 2026
 
-Version publiée : **2.1.2** (Mac, Windows, Linux). **2.1.3 en préparation** : construite sur le Mac Mini, à publier
-après l'accord de Valentin (italien, bouton « Grabar ») ; fermer ensuite le ticket n° 1.
+Version publiée : **2.1.3** (Mac, Windows, Linux), le 30 décembre. `main` est à jour, rien en attente.
+Bouton « Grabar » : corrigé, ticket n° 1 fermé, mais jamais essayé avec un vrai boîtier.
 Les fichiers de la 2.1.2 ont été remplacés le 25 décembre au soir, sans changer de numéro : la nouvelle version se
 reconnaît à la case « Décodage précis du télétexte » (onglet 5, Windows et Linux).
 
