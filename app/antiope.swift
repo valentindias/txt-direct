@@ -55,8 +55,10 @@ func antiopeCells(_ rows: [[String]]) -> [[TTCell]]? {
 /// Le dossier et le fichier de pages portent le même nom : <capture>-antiope/<capture>-antiope.json
 func antiopeFile(_ folder: URL) -> URL { folder.appendingPathComponent(folder.lastPathComponent + ".json") }
 
-func loadAntiope(_ folder: URL) -> [AntiopeService] {
-    guard let d = try? Data(contentsOf: antiopeFile(folder)),
+func loadAntiope(_ folder: URL) -> [AntiopeService] { loadAntiopeFile(antiopeFile(folder)) }
+
+func loadAntiopeFile(_ file: URL) -> [AntiopeService] {
+    guard let d = try? Data(contentsOf: file),
           let f = try? JSONDecoder().decode(AntiopeFile.self, from: d) else { return [] }
     return f.services.compactMap { s in
         var pages: [Int: [AntiopePage]] = [:]

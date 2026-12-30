@@ -628,9 +628,9 @@ struct ContentView: View {
                 } else {
                     Button(ttUpper(tr("Extraire", "Extract", "Extrair", "Extraer", "Extrahieren", "Estrai"))) { m.decode() }
                         .buttonStyle(TTButtonStyle(bg: TT.yellow, size: 12))
-                        .disabled(m.selectedVBI == nil || m.isCapturing || !FileManager.default.fileExists(atPath: m.selectedVBI?.path ?? ""))
+                        .disabled(m.selectedVBI == nil || m.pagesOnly || m.isCapturing || !FileManager.default.fileExists(atPath: m.selectedVBI?.path ?? ""))
                 }
-                if m.antiopeDetected && m.store.packets == 0 && !m.isDecoding && !m.isCapturing {
+                if m.antiopeDetected && !m.pagesOnly && m.store.packets == 0 && !m.isDecoding && !m.isCapturing {
                     Button(ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext"))) { m.decodeTeletext() }
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.yellow, size: 12))
                         .help(tr("Extraire aussi le télétexte ordinaire de ce fichier", "Also extract ordinary teletext from this file", "Extrair também o teletexto normal deste ficheiro", "Extraer también el teletexto normal de este archivo", "Auch normalen Videotext aus dieser Datei extrahieren", "Estrai anche il teletext normale da questo file"))
@@ -638,7 +638,7 @@ struct ContentView: View {
                 if (m.packets > 0 || !m.antiope.isEmpty) && !m.isDecoding {
                     Button("FINDER") { m.revealInFinder() }
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.cyan, size: 12))
-                    if m.htmlDir != nil || (m.showAntiope && !m.antiope.isEmpty) {
+                    if m.showAntiope ? m.antiopeIndex != nil : m.htmlDir != nil {
                         Button("WEB") { m.openIndex() }
                             .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.cyan, size: 12))
                             .help(tr("Pages HTML archivées, au rendu téléviseur", "Archived HTML pages, rendered like a TV", "Páginas HTML arquivadas, com aspeto de televisor", "Páginas HTML archivadas, con aspecto de televisor", "Archivierte HTML-Seiten im Fernseh-Look", "Pagine HTML archiviate, con aspetto da televisore"))

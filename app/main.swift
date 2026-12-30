@@ -1024,13 +1024,52 @@ final class AppModel: ObservableObject {
 
     func chooseVBI() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "vbi") ?? .data]
+        panel.allowedContentTypes = [UTType(filenameExtension: "vbi") ?? .data, .json]
+        panel.message = tr("Capture .vbi, ou pages Antiope déjà extraites (…-antiope.json)", ".vbi capture, or Antiope pages already extracted (…-antiope.json)", "Captura .vbi, ou páginas Antiope já extraídas (…-antiope.json)", "Captura .vbi, o páginas Antiope ya extraídas (…-antiope.json)", ".vbi-Aufnahme oder bereits extrahierte Antiope-Seiten (…-antiope.json)", "Cattura .vbi, o pagine Antiope già estratte (…-antiope.json)")
         panel.directoryURL = outFolder
         panel.prompt = tr("Choisir", "Choose", "Escolher", "Elegir", "Wählen", "Scegli")
         if panel.runModal() == .OK, let u = panel.url {
-            selectedVBI = u
-            loadResults(for: u)
+            openFile(u)
         }
+    }
+
+    /// Pages Antiope ouvertes sans leur capture : le fichier choisi est un .json, il n'y a rien à extraire.
+    var pagesOnly: Bool { selectedVBI?.pathExtension.lowercased() == "json" }
+
+    func openFile(_ u: URL) {
+        guard u.pathExtension.lowercased() == "json" else { selectedVBI = u; loadResults(for: u); return }
+        // <capture>-antiope/<capture>-antiope.json avec sa capture encore à côté : on ouvre la capture
+        let folder = u.deletingLastPathComponent(), name = u.deletingPathExtension().lastPathComponent
+        if name.hasSuffix("-antiope"), folder.lastPathComponent == name {
+            let vbi = folder.deletingLastPathComponent().appendingPathComponent(String(name.dropLast("-antiope".count)) + ".vbi")
+            if FileManager.default.fileExists(atPath: vbi.path) { selectedVBI = vbi; loadResults(for: vbi); return }
+        }
+        Task.detached {
+            let found = loadAntiopeFile(u)
+            await MainActor.run {
+                guard !self.isDecoding, !self.isCapturing else { return }
+                guard !found.isEmpty else {      // l'affichage en cours est gardé
+                    self.say(tr("\(u.lastPathComponent) n'est pas un fichier de pages Antiope de TXT-DIRECT.", "\(u.lastPathComponent) is not an Antiope page file from TXT-DIRECT.", "\(u.lastPathComponent) não é um ficheiro de páginas Antiope do TXT-DIRECT.", "\(u.lastPathComponent) no es un archivo de páginas Antiope de TXT-DIRECT.", "\(u.lastPathComponent) ist keine Antiope-Seitendatei von TXT-DIRECT.", "\(u.lastPathComponent) non è un file di pagine Antiope di TXT-DIRECT."), error: true)
+                    self.uiTab = .log
+                    return
+                }
+                self.selectedVBI = u
+                self.packets = 0; self.htmlDir = nil
+                self.setStore(TeletextStore(minSeen: 2), source: "")
+                self.antiopeDetected = true
+                self.showAntiopePages(found, source: u.lastPathComponent)
+                self.say(tr("Pages Antiope ouvertes : \(u.lastPathComponent).", "Antiope pages opened: \(u.lastPathComponent).", "Páginas Antiope abertas: \(u.lastPathComponent).", "Páginas Antiope abiertas: \(u.lastPathComponent).", "Antiope-Seiten geöffnet: \(u.lastPathComponent).", "Pagine Antiope aperte: \(u.lastPathComponent)."))
+            }
+        }
+    }
+
+    /// Pages web produites par le décodeur Antiope, si elles sont là.
+    var antiopeIndex: URL? {
+        guard let v = selectedVBI else { return nil }
+        let i = (pagesOnly ? v.deletingLastPathComponent() : antiopeFolder(v)).appendingPathComponent("index.html")
+        // un index.html quelconque à côté d'un .json déplacé n'est pas le nôtre
+        if pagesOnly && v.deletingLastPathComponent().lastPathComponent != v.deletingPathExtension().lastPathComponent { return nil }
+        return FileManager.default.fileExists(atPath: i.path) ? i : nil
     }
 
     func paths(for vbi: URL) -> (t42: URL, squash: URL, html: URL) {
@@ -1082,7 +1121,7 @@ final class AppModel: ObservableObject {
     }
 
     func decode() {
-        guard let vbi = selectedVBI, !isDecoding, !probing else { return }
+        guard let vbi = selectedVBI, !pagesOnly, !isDecoding, !probing else { return }
         // Antiope ou télétexte ? Quelques instants pris un peu partout dans le fichier suffisent à le savoir.
         probing = true
         isDecoding = true; decodeProgress = 0; decodeETA = ""
@@ -1105,7 +1144,7 @@ final class AppModel: ObservableObject {
     }
 
     func decodeTeletext() {
-        guard let vbi = selectedVBI else { return }
+        guard let vbi = selectedVBI, !pagesOnly else { return }
         showAntiope = false
         startDecoder(for: vbi, live: false)
     }
@@ -1335,7 +1374,7 @@ final class AppModel: ObservableObject {
     }
 
     func openIndex() {
-        if showAntiope, let v = selectedVBI { NSWorkspace.shared.open(antiopeFolder(v).appendingPathComponent("index.html")); return }
+        if showAntiope, let i = antiopeIndex { NSWorkspace.shared.open(i); return }
         guard let d = htmlDir else { return }
         NSWorkspace.shared.open(d.appendingPathComponent("index.html"))
     }

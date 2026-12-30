@@ -52,7 +52,7 @@ tests/antiope.sh                                                                
   télétexte ordinaire et les simples identifications de réseau (France 3 : voies 410 et 063) n'y arrivent pas.
 - **Reconnue en direct** : le décodeur de télétexte est arrêté (il ne donnerait que du charabia), l'extraction part à la fin.
   Reconnue trop tard : l'extraction suit celle du télétexte. Le `.vbi` n'est alors jamais supprimé, même si le réglage le demande.
-- **Résultat** : dossier `<capture>-antiope/`, avec `index.html`, un `.txt` par page, `.didon`, `.npz` et `<capture>-antiope.json` (lu par l'app, à envoyer à MDT par l'onglet 6 ou par l'import du site).
+- **Résultat** : dossier `<capture>-antiope/`, avec `index.html`, un `.txt` par page, `.didon`, `.npz` et `<capture>-antiope.json` (lu par l'app, à envoyer à MDT par l'onglet 6 ou par l'import du site ; s'ouvre aussi seul, sans le `.vbi`, dans l'onglet 3).
 - Bouton « TELETEXTE » : extraction ordinaire quand même, pour une cassette qui porte les deux.
 
 ## Le format en bref
