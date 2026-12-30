@@ -1,7 +1,8 @@
-# Point de reprise — 30 décembre 2026
+# Point de reprise — 31 décembre 2026
 
-Version publiée : **2.1.3** (Mac, Windows, Linux), le 30 décembre. `main` est à jour, rien en attente.
-Bouton « Grabar » : corrigé, ticket n° 1 fermé, mais jamais essayé avec un vrai boîtier.
+Version publiée : **2.2.0** (Mac, Windows, Linux), le 31 décembre : Antiope et couleurs SECAM. Lire `ANTIOPE.md`.
+La branche `antiope` est réunie à `main`. Les releases 2.1.1 à 2.1.3 ont été retirées de GitHub, leurs étiquettes restent.
+Bouton « Grabar » : validé le 30 décembre sous Windows avec un vrai VGB100 (deux captures de suite).
 Les fichiers de la 2.1.2 ont été remplacés le 25 décembre au soir, sans changer de numéro : la nouvelle version se
 reconnaît à la case « Décodage précis du télétexte » (onglet 5, Windows et Linux).
 
@@ -35,20 +36,18 @@ probable sur la ligne entière (Viterbi, parité et Hamming), avec une réponse 
 - Lignes de mire écartées par l'absence de salve de synchronisation (`has_runin`).
 
 ## À faire
-0. **Bouton « Grabar »** : attendre l'essai d'un testeur espagnol avec un vrai boîtier (2.1.3, deux captures de suite).
-   S'il échoue, demander le journal (onglet 4) et rouvrir le ticket n° 1.
-1. **Version suivante : branche `antiope`, lire `ANTIOPE.md`** (`git switch antiope`). La norme et le service reçus s'affichent
-   déjà à gauche de l'heure (Mac, Windows, Linux) et peuvent sortir sans attendre l'Antiope. Accord de Valentin avant de publier.
-2. Antiope : il faut une vraie capture `.vbi` d'une chaîne française des années 80 avant d'intégrer le décodeur à l'app.
+0. **Retours des testeurs sur la 2.2.0** (Windows, USB-Live 2).
+1. Antiope : trier aussi les pages provisoires affichées pendant l'enregistrement ; réduire les lettres fausses.
+2. Linux : essayer la 2.2.0, jamais lancée.
 3. Proposé, pas décidé : ajouter RTBF et TV1 (`tt-TV1`) aux services reconnus.
 4. Faire relire l'italien par un italophone.
-5. Essais manquants pour la 2.1.3 : USB-Live 2, Linux avec un vrai boîtier, capture dans l'app Mac.
+5. Essais manquants pour la 2.2.0 : USB-Live 2, Linux avec un vrai boîtier, retour SECAM → PAL pendant une capture.
 6. Essayer le décodage précis en capture réelle et sur un `.vbi` d'un autre testeur ; il reste des fautes sur les lignes faibles.
 7. Réextraire les anciens `.vbi` avec la 2.1.2 ou une version plus récente.
 8. Idée non décidée : mode remote (volet 7, bleu foncé).
 
-## Construire et publier (fait ainsi pour la 2.1.3)
+## Construire et publier (fait ainsi pour la 2.2.0)
 - Construire sur le Mac Mini (`~/vm/vgb100`) : `app/build.sh`, `windows/build-win.sh`, `linux/build-linux.sh`. Les versions
   Windows et Linux écrivent toutes deux dans `windows/app/` : ne pas les lancer en même temps dans la même copie.
-- Fichiers de la 2.1.3 : `~/vm/TXT-DIRECT-2.1.3/` sur le Mac Mini.
+- Fichiers de la 2.2.0 : `~/vm/TXT-DIRECT-2.2.0/` sur le Mac Mini.
 - Par SSH, `gh` n'a pas pu s'identifier sur le Mac Mini : vérifier `gh auth status` dans son Terminal avant de publier.

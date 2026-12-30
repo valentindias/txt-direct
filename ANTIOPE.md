@@ -1,6 +1,6 @@
 # Antiope — point de reprise (30 décembre 2026)
 
-Branche `antiope`. Décodeur en ligne de commande, **essayé sur de vraies cassettes**, et intégré aux apps **Mac**
+Réuni à `main` pour la 2.2.0. Décodeur en ligne de commande, **essayé sur de vraies cassettes**, et intégré aux apps **Mac**
 et **Windows** (Linux : scripts prêts, jamais construit ni essayé).
 
 | Cassette (VGB100) | Durée | Paquets | Pages proposées | Sans octet manquant | 20 octets manquants au plus |
@@ -16,7 +16,7 @@ de pages. « Sans octet manquant » ne veut pas dire sans faute : il reste des l
 L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembre).
 - `tr(...)` et `say(...)` (Windows, Linux) prennent **6 textes** : fr, en, pt, es, de, it. Tout nouveau texte doit les avoir tous.
 - Corrigé dans `main` : le journal Windows/Linux n'avait pas l'italien et affichait « undefined » à chaque ligne.
-- **2.1.3 publiée le 30 décembre** depuis `main`, sans l'affichage de la norme ni l'Antiope (prévus pour la version suivante).
+- **2.2.0 publiée le 31 décembre** avec l'Antiope et l'affichage de la norme.
 
 ## À faire, dans l'ordre
 1. **Norme reçue à gauche de l'heure : fait** (Mac, Windows, Linux) pour le télétexte, `TELETEXTE · CEEFAX`.
@@ -26,8 +26,8 @@ L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembr
      ZDFtext et RTP Texto ; les autres noms seulement sur des paquets fabriqués. RTBF et « tt-TV1 » ne sont pas dans la liste.
      Teletext Ltd n'est pas reconnu (nom trop général).
    - Reste « ANTIOPE », qui suppose le point 3. Normes C (NABTS) et D (JTES) laissées de côté.
-2. **Vraies captures : fait** (tableau ci-dessus). Reste à regrouper les doublons, séparer les pages mélangées et réduire
-   les lettres fausses. L'assemblage a été accéléré (31 décembre) :
+2. **Vraies captures : fait** (tableau ci-dessus). Doublons et morceaux de pages triés à l'extraction (pas encore
+   pendant l'enregistrement). Reste à réduire les lettres fausses. L'assemblage a été accéléré (31 décembre) :
    environ 3 min 20 pour la cassette de 1984, avec 6 processus sur un Mac chargé, pour presque les mêmes pages.
 3. **App Mac : fait** (détection, extraction après l'enregistrement, affichage, export). Essayé avec un faux boîtier qui
    rejoue la cassette de 1984 ; **reste à essayer avec le vrai**. Pages affichées pendant
@@ -86,6 +86,9 @@ tests/antiope.sh                                                                
   chaque paquet, les réceptions d'une même page sont alignées, puis chaque octet est voté.
   Presque tout le temps part dans la recherche des réceptions : FFT pour les octets fréquents, comptage pour les autres.
   Les longues bandes sont découpées en sections d'environ 8 min qui se chevauchent.
+- **Tri** (`distinct`) : chaque paquet appartient à une seule page. Un article qui n'explique pas mieux que les autres au moins 10 %
+  de ses paquets est retiré. V2000 de 1984 : 342 → 177 versions. Une mise à jour de quelques caractères est perdue.
+- **Numéros** (`repair_header`) : l'en-tête est un code de Hamming, un bit faux par octet est corrigé même sans la parité.
 - Essai « abîmée » : 3 paquets sur 4 perdus, 12 pages exactes sur 12 avec 32 passages (8 sur 12 avec 24).
 
 ## Pièges
