@@ -707,7 +707,7 @@ def decode_timed(packets, times, residual, jobs=None, max_loss=0.15, progress=No
     return Assembled(decode_packets(packets[~damaged]), articles_found)
 
 
-PROBE_FRAMES, PROBE_PACKETS = 100, 20       # an Antiope page channel sends far more than 20 full packets in 100 frames
+PROBE_FRAMES, PROBE_PACKETS = 100, 8        # a worn tape may give only 10 full packets in 100 frames; ordinary teletext, 1 or 2 by chance
 
 
 def _probe(args):

@@ -6,6 +6,8 @@
 // (~0,01–0,03 en PAL, 0,10–1,8 en SECAM), et énergie 4–5 MHz nettement au-dessus de celle > 5 MHz
 // (sinon c'est du bruit large bande : bande vierge, défilement). Décision à la majorité sur les 25 dernières images, avec
 // hystérésis (activation à 15/25, désactivation à 5/25). Sans porteuse, rien n'est modifié.
+// Plancher SC_MIN_RMS : sur des lignes VBI vides (sans télétexte), les rapports ci-dessus ne veulent rien dire,
+// le bruit résiduel (0,5 à 1 niveau) suffisait à annoncer du SECAM avec une source PAL.
 #ifndef SECAM_H
 #define SECAM_H
 #include <string.h>
@@ -13,6 +15,7 @@
 
 #define SC_TAPS 63
 #define SC_HALF 31
+#define SC_MIN_RMS 2.0   // amplitude efficace minimale entre 4 et 5 MHz, en niveaux sur 255
 static const int sc_coef[SC_HALF + 1] = {   // coefficients ×16384, symétriques (centre = dernier)
     0, 0, 1, 1, 0, -4, -7, -4, 9, 22, 19, -9, -47, -56, -10, 75, 125, 70, -86, -228, -204, 39,
     354, 455, 139, -479, -937, -670, 572, 2456, 4166, 4860 };
@@ -57,7 +60,8 @@ static int secam_process(unsigned char *frame, int nlines, int w) {
         if (sc_on) for (int i = 0; i < w; i++) p[i] = (unsigned char)(lo[i] < 0 ? 0 : lo[i] > 255 ? 255 : lo[i]);
     }
     // porteuse : forte entre 4 et 5 MHz, et bien plus forte qu'au-dessus de 5 MHz (le bruit, lui, est étalé)
-    int hit = elo > 0 && eband > 0.06 * elo && eband > 1 * etop;
+    double floor_e = SC_MIN_RMS * SC_MIN_RMS * nlines * (w - 240);
+    int hit = elo > 0 && eband > floor_e && eband > 0.06 * elo && eband > 1 * etop;
     sc_hcount += hit - sc_hist[sc_hpos];
     sc_hist[sc_hpos] = hit;
     sc_hpos = (sc_hpos + 1) % 25;

@@ -126,31 +126,48 @@ static int shm_open_file(void) {
     return 0;
 }
 
-// Ligne complète de la trame 1 (UYVY) → ligne BGRA de l'emplacement en cours d'écriture.
+// Lignes de l'image en cours (UYVY), converties en BGRA à la publication.
+static unsigned char vraw[VH][VW * 2];
+static volatile int img_secam = 0;      // image décodée en SECAM (voir std_apply)
+
 static void store_vline(void) {
     if (!shm || vlines >= VH) return;
-    unsigned slot = (unsigned)((hdr->vseq + 1) % VSLOTS);
-    unsigned char *o = shm + SHM_HDR + slot * VSLOT_BYTES + vlines * VW * 4;
-    vlines++;
-    for (int x = 0; x < VW / 2; x++) {
-        const unsigned char *m = vcur + x * 4;
-        int u = m[0] - 128, v = m[2] - 128;
-        int rv = 409 * v + 128, gv = -100 * u - 208 * v + 128, bv = 516 * u + 128;
-        for (int k = 0; k < 2; k++, o += 4) {
-            int c = (m[1 + 2 * k] - 16) * 298;
-            o[0] = clamp8((c + bv) >> 8); o[1] = clamp8((c + gv) >> 8); o[2] = clamp8((c + rv) >> 8); o[3] = 255;
-        }
-    }
+    memcpy(vraw[vlines++], vcur, sizeof vraw[0]);
+}
+
+static int median5(int a, int b, int c, int d, int e) {
+    int t;
+#define SORT2(x, y) if (x > y) { t = x; x = y; y = t; }
+    SORT2(a, b) SORT2(d, e) SORT2(a, d) SORT2(b, e) SORT2(b, c) SORT2(c, d) SORT2(b, c)
+#undef SORT2
+    return c;
+}
+
+// SECAM : sur une bande faible, le décodage FM de la couleur décroche sur des lignes isolées (longues traînées
+// bleues ou vertes). Médiane verticale sur 5 lignes de la couleur seule ; la luminance n'est pas touchée.
+static int chroma(int l, int i) {
+    if (!img_secam || vlines < 5) return vraw[l][i];
+    int r[5];
+    for (int k = 0; k < 5; k++) { int n = l + k - 2; r[k] = vraw[n < 0 ? 0 : n >= vlines ? vlines - 1 : n][i]; }
+    return median5(r[0], r[1], r[2], r[3], r[4]);
 }
 
 static void publish_frame(void) {
     if (!shm) return;
+    unsigned slot = (unsigned)((hdr->vseq + 1) % VSLOTS);
+    unsigned char *o = shm + SHM_HDR + slot * VSLOT_BYTES;
+    for (int l = 0; l < vlines; l++)
+        for (int x = 0; x < VW / 2; x++) {
+            const unsigned char *m = vraw[l] + x * 4;
+            int u = chroma(l, x * 4) - 128, v = chroma(l, x * 4 + 2) - 128;
+            int rv = 409 * v + 128, gv = -100 * u - 208 * v + 128, bv = 516 * u + 128;
+            for (int k = 0; k < 2; k++, o += 4) {
+                int c = (m[1 + 2 * k] - 16) * 298;
+                o[0] = clamp8((c + bv) >> 8); o[1] = clamp8((c + gv) >> 8); o[2] = clamp8((c + rv) >> 8); o[3] = 255;
+            }
+        }
     // lignes manquantes (signal instable) : noir
-    if (vlines < VH) {
-        unsigned slot = (unsigned)((hdr->vseq + 1) % VSLOTS);
-        unsigned char *o = shm + SHM_HDR + slot * VSLOT_BYTES + vlines * VW * 4;
-        for (int i = 0; i < (VH - vlines) * VW; i++, o += 4) { o[0] = o[1] = o[2] = 0; o[3] = 255; }
-    }
+    for (int i = 0; i < (VH - vlines) * VW; i++, o += 4) { o[0] = o[1] = o[2] = 0; o[3] = 255; }
     __sync_synchronize();
     hdr->vseq++;
 }
@@ -411,12 +428,35 @@ static void color_parse(const char *t) {
     }
 }
 
-/* Norme de décodage de l'image (registre 0x400, bits 0-3 : 4 PAL, C SECAM), changée en direct
-   en mode auto quand une source SECAM apparaît ou disparaît. */
+/* Norme de décodage de l'image, changée en direct en mode auto quand une source SECAM apparaît ou disparaît.
+   Le code de norme (0x400, bits 0-3 : 4 PAL, C SECAM) ne suffit pas : comme le pilote Linux (cx25840-core.c,
+   set_v4lstd, cx25840_std_setup, input_change), le SECAM demande aussi 0x402 = 0, pas de filtre en peigne (0x47b),
+   un autre filtre de couleur (0x47a) et un autre pas de sous-porteuse (0x47c-0x47e). Les valeurs d'origine sont
+   gardées pour revenir au PAL. */
+#define NSTD 6
+static const int std_regs[NSTD] = {0x402, 0x47a, 0x47b, 0x47c, 0x47d, 0x47e};
+static const int std_secam[NSTD] = {0x00, 0x80, 0x00, 0x5f, 0x42, 0x0a};
+static int std_base[NSTD], std_saved = 0;
+static void std_log(const char *when) {
+    fprintf(stderr, "INFO décodeur %s : 400=%02x 401=%02x", when, reg_read(0x400) & 0xff, reg_read(0x401) & 0xff);
+    for (int k = 0; k < NSTD; k++) fprintf(stderr, " %03x=%02x", std_regs[k], reg_read(std_regs[k]) & 0xff);
+    fprintf(stderr, " 49f=%02x\n", reg_read(0x49f) & 0xff);
+}
 static void std_apply(int nib) {
-    int b = reg_read(0x400);
-    if (b < 0) return;
-    if (reg_write(0x400, (b & 0xf0) | nib) == 0) fprintf(stderr, "VSTD %s\n", nib == 0xc ? "secam" : "pal");
+    int b = reg_read(0x400), c = reg_read(0x401);
+    if (b < 0 || c < 0) return;
+    std_log("avant");
+    if (nib == 0xc && !std_saved) {
+        for (int k = 0; k < NSTD; k++) if ((std_base[k] = reg_read(std_regs[k])) < 0) return;
+        std_saved = 1;
+    }
+    if (nib == 0xc) { reg_write(0x401, c ^ 0x20); reg_write(0x401, c); }   // bascule de la coupure couleur (CKILLEN)
+    int r = reg_write(0x400, (b & 0xf0) | nib);
+    if (std_saved) for (int k = 0; k < NSTD; k++) reg_write(std_regs[k], nib == 0xc ? std_secam[k] : std_base[k]);
+    reg_write(0x401, c & ~0x60); reg_write(0x401, c | 0x60);               // relance du gain et de la coupure couleur
+    std_log("après");
+    img_secam = nib == 0xc;
+    if (r == 0) fprintf(stderr, "VSTD %s\n", nib == 0xc ? "secam" : "pal");
 }
 
 /* Commandes de l'application sur l'entrée standard, une par ligne : « C sat équilibre teinte », « q ». */
@@ -679,6 +719,7 @@ int main(int argc, char **argv) {
     if (replay(dir, pv_path ? (nax ? "startav.seq" : "startv.seq") : "start.seq")) { fprintf(stderr, "ERR start\n"); stop_req = 1; rc = 3; }
     else {
         for (int k = 0; k < 3; k++) col_base[k] = reg_read(0x420 + k);
+        if (std_nib == 0xc) std_pending = 0xc;   // SECAM choisi : réglages complets, pas seulement le code de norme
         if (col_base[0] < 0 || col_base[1] < 0 || col_base[2] < 0) col_base[0] = -1;
         else {
             fprintf(stderr, "COLOR %d %d %d\n", col_base[0], col_base[1], col_base[2]);

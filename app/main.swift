@@ -944,10 +944,10 @@ final class AppModel: ObservableObject {
         ttVersion &+= 1
     }
 
-    /// Pendant l'enregistrement : cherche de l'Antiope dans les dernières images (un seul cœur, ≈ 3 s) : tous les quarts
-    /// de minute, puis deux fois par minute une fois reconnue, pour l'arrêt automatique.
+    /// Pendant l'enregistrement : cherche de l'Antiope dans les dernières images (un seul cœur, ≈ 3 s) : toutes les dix
+    /// secondes environ, puis deux fois par minute une fois reconnue, pour l'arrêt automatique.
     private func probeLive(_ url: URL) {
-        guard autoDecode, captureReady, !probing, elapsed > 12, Date().timeIntervalSince(lastProbe) >= (antiopeDetected ? 30 : 15) else { return }
+        guard autoDecode, captureReady, !probing, elapsed > 12, Date().timeIntervalSince(lastProbe) >= (antiopeDetected ? 30 : 8) else { return }
         probing = true
         Task.detached {
             let hit = probeAntiope(url, last: true)
