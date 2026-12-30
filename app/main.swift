@@ -996,6 +996,7 @@ final class AppModel: ObservableObject {
                 }
                 let n = found.reduce(0) { $0 + $1.count }
                 if self.selectedVBI == vbi { self.showAntiopePages(found, source: vbi.lastPathComponent) }
+                MDTPanel.shared.capturesChanged()   // pages prêtes à envoyer dans l'onglet MDT
                 self.say(tr("Antiope extrait : \(n) pages (\(formatDuration(Date().timeIntervalSince(started)))).", "Antiope extracted: \(n) pages (\(formatDuration(Date().timeIntervalSince(started)))).", "Antiope extraído: \(n) páginas (\(formatDuration(Date().timeIntervalSince(started)))).", "Antiope extraído: \(n) páginas (\(formatDuration(Date().timeIntervalSince(started)))).", "Antiope extrahiert: \(n) Seiten (\(formatDuration(Date().timeIntervalSince(started)))).", "Antiope estratto: \(n) pagine (\(formatDuration(Date().timeIntervalSince(started))))."), error: n == 0)
             }
         }

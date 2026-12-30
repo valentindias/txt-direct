@@ -4,6 +4,7 @@
 //   1. métadonnées dans Firebase (teletext/{id}) — les règles de MDT vérifient les droits ;
 //   2. pages compressées vers le site (api/teletext.php, base MySQL OVH) ; en cas d'échec la fiche est retirée ;
 //   3. une ligne dans le journal d'activité.
+// Captures acceptées : .t42 (télétexte) et <capture>-antiope/<capture>-antiope.json (pages Antiope).
 // Les pages sont lues avec le lecteur de MDT lui-même (mdt-teletext.js) : résultat identique à un import manuel.
 //
 // Connexion : le logiciel ouvre connect-txt.html dans le navigateur ; après accord, il reçoit la clé de
@@ -57,7 +58,7 @@ function setLang(i) {
   });
   $('aSearch').placeholder = tr('Chercher une archive (numéro, chaîne, date…)', 'Search an archive (number, channel, date…)',
     'Procurar um arquivo (número, canal, data…)', 'Buscar un archivo (número, cadena, fecha…)', 'Archiv suchen (Nummer, Sender, Datum…)', 'Cerca un archivio (numero, canale, data…)');
-  renderAccount(); renderCaptureList(); renderCapture(); renderArchives(); renderSend();
+  renderQuality(); renderAccount(); renderCaptureList(); renderCapture(); renderArchives(); renderSend();
 }
 window.mdtSetLang = setLang;
 window.mdtRefresh = () => loadCaptures();
@@ -172,6 +173,8 @@ function errText(e) {
     return tr('Pas de connexion à Internet ou serveur injoignable.', 'No Internet connection or server unreachable.', 'Sem ligação à Internet ou servidor inacessível.', 'Sin conexión a Internet o servidor inaccesible.', 'Keine Internetverbindung oder Server nicht erreichbar.', 'Nessuna connessione a Internet o server irraggiungibile.');
   if (m === 'denied' || m === 'store-denied' || m === 'store-auth')
     return tr('Refusé : ce compte n\'a pas le droit d\'enregistrer dans la Machine du Temps.', 'Refused: this account may not save to the Machine du Temps.', 'Recusado: esta conta não pode gravar na Machine du Temps.', 'Rechazado: esta cuenta no puede guardar en la Machine du Temps.', 'Abgelehnt: Dieses Konto darf nicht in der Machine du Temps speichern.', 'Rifiutato: questo account non ha il diritto di salvare nella Machine du Temps.');
+  if (m === 'antiope-format' || m === 'fichier' || e instanceof SyntaxError)
+    return tr('Ce fichier .json n\'est pas un fichier Antiope de TXT-DIRECT.', 'This .json file is not an Antiope file from TXT-DIRECT.', 'Este ficheiro .json não é um ficheiro Antiope do TXT-DIRECT.', 'Este archivo .json no es un archivo Antiope de TXT-DIRECT.', 'Diese .json-Datei ist keine Antiope-Datei von TXT-DIRECT.', 'Questo file .json non è un file Antiope di TXT-DIRECT.');
   if (m === 'store-size') return tr('Capture trop grande pour le serveur.', 'Capture too large for the server.', 'Captura demasiado grande para o servidor.', 'Captura demasiado grande para el servidor.', 'Aufnahme zu groß für den Server.', 'Cattura troppo grande per il server.');
   return tr('Erreur : ', 'Error: ', 'Erro: ', 'Error: ', 'Fehler: ', 'Errore: ') + m;
 }
@@ -234,9 +237,16 @@ function guessChannel(p) {
 
 // ---------- Captures locales ----------
 async function loadCaptures() {
+  const known = new Set(S.captures.map((c) => c.path));
   try { S.captures = await bridge('listT42') || []; } catch (e) { S.captures = []; }
   const keep = S.cap && S.captures.find((c) => c.path === S.cap.path);
   renderCaptureList();
+  if (S.sending) return;
+  // Pages Antiope qui viennent d'être extraites de la capture choisie : elles remplacent sa lecture en télétexte
+  // (illisible). Une nouvelle extraction du même fichier est relue.
+  const base = (p) => p.replace(/(-antiope[\\/][^\\/]*-antiope\.json|\.t42)$/i, '');
+  const fresh = S.cap && S.captures.find((c) => c.antiope && base(c.path) === base(S.cap.path));
+  if (fresh && (S.cap.antiope ? fresh.mtime !== S.cap.mtime : !known.has(fresh.path))) return selectCapture(fresh);
   if (keep) return;
   if (S.cap && !S.captures.length) return;
   if (S.captures.length) selectCapture(S.captures[0]);
@@ -248,14 +258,14 @@ function renderCaptureList() {
   if (S.cap && !list.find((c) => c.path === S.cap.path)) list.unshift(S.cap);
   sel.innerHTML = list.length ? list.map((c, i) => {
     const d = new Date(c.mtime);
-    return `<option value="${i}"${S.cap && c.path === S.cap.path ? ' selected' : ''}>${esc(c.name)} — ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)}</option>`;
+    return `<option value="${i}"${S.cap && c.path === S.cap.path ? ' selected' : ''}>${c.antiope ? 'ANTIOPE · ' : ''}${esc(c.name)} — ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)}</option>`;
   }).join('') : `<option>${esc(tr('Aucune capture dans le dossier', 'No capture in the folder', 'Nenhuma captura na pasta', 'Ninguna captura en la carpeta', 'Keine Aufnahme im Ordner', 'Nessuna cattura nella cartella'))}</option>`;
   sel.disabled = !list.length;
   sel.onchange = () => selectCapture(list[+sel.value]);
 }
 
 async function selectCapture(c) {
-  S.cap = c; S.parsed = null; S.sent = null; S.error = ''; S.archive = ''; S.etat = '';
+  S.cap = c; S.parsed = null; S.raw = null; S.sent = null; S.error = ''; S.archive = ''; S.etat = '';
   $('capErr').textContent = '';
   $('capInfo').textContent = tr('Lecture…', 'Reading…', 'A ler…', 'Leyendo…', 'Wird gelesen…', 'Lettura…');
   renderCaptureList(); renderSend();
@@ -265,7 +275,10 @@ async function selectCapture(c) {
       const u = b64dec(await bridge('readFile', { path: p }));
       files.push({ name: p.split(/[\\/]/).pop(), buffer: u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) });
     }
-    const parsed = MDT_TT.parseT42(files);
+    if (S.cap !== c) return;      // une autre capture a été choisie pendant la lecture
+    S.raw = files;
+    if (c.antiope) $('fQual').value = '100';
+    const parsed = MDT_TT.parseFiles(files, maxLost());
     if (!parsed.nPages) throw new Error(tr('Aucune page de télétexte dans ce fichier.', 'No teletext page in this file.', 'Nenhuma página de teletexto neste ficheiro.', 'Ninguna página de teletexto en este archivo.', 'Keine Videotextseite in dieser Datei.', 'Nessuna pagina teletext in questo file.'));
     S.parsed = parsed; S.files = files.map((f) => f.name);
     $('fDate').value = parsed.date || ''; $('fTime').value = parsed.time || '';
@@ -274,13 +287,41 @@ async function selectCapture(c) {
     $('fNotes').value = '';
     S.archive = bestArchive();
   } catch (e) {
-    $('capErr').textContent = e.message || String(e);
+    if (S.cap !== c) return;
+    $('capInfo').textContent = '';
+    $('capErr').textContent = /^(antiope-format|fichier)$/.test(e.message) || e instanceof SyntaxError ? errText(e) : e.message || String(e);
   }
   renderCapture(); renderArchives(); renderSend();
 }
 
+// Antiope : octets manquants acceptés par page (mêmes choix que l'import du site)
+const maxLost = () => Number($('fQual').value) || 100;
+function renderQuality() {
+  const v = $('fQual').value || '100';
+  $('fQual').innerHTML = [['100', tr('Lisibles : 100 octets manquants au plus', 'Readable: at most 100 missing bytes', 'Legíveis: no máximo 100 bytes em falta', 'Legibles: 100 bytes perdidos como máximo', 'Lesbar: höchstens 100 fehlende Bytes', 'Leggibili: al massimo 100 byte mancanti')],
+    ['20', tr('Très bonnes : 20 octets manquants au plus', 'Very good: at most 20 missing bytes', 'Muito boas: no máximo 20 bytes em falta', 'Muy buenas: 20 bytes perdidos como máximo', 'Sehr gut: höchstens 20 fehlende Bytes', 'Ottime: al massimo 20 byte mancanti')],
+    ['100000', tr('Toutes, même très abîmées', 'All, even badly damaged', 'Todas, mesmo muito danificadas', 'Todas, incluso muy dañadas', 'Alle, auch stark beschädigte', 'Tutte, anche molto danneggiate')]]
+    .map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('');
+  $('fQual').value = v;
+}
+/** Autre choix de pages : seules les pages changent, la saisie est gardée. */
+function changeQuality() {
+  if (!S.raw || !S.cap || !S.cap.antiope) return;
+  const p = MDT_TT.parseFiles(S.raw, maxLost());
+  S.parsed = p.nPages ? p : null; S.sent = null;
+  $('capErr').textContent = p.nPages ? '' : tr('Aucune page de cette qualité.', 'No page of this quality.', 'Nenhuma página desta qualidade.', 'Ninguna página de esta calidad.', 'Keine Seite in dieser Qualität.', 'Nessuna pagina di questa qualità.');
+  if (!p.nPages) $('capInfo').textContent = '';
+  renderCapture(); renderSend();
+}
+
 function renderCapture() {
-  const p = S.parsed;
+  const p = S.parsed, n = $('capNorme');
+  $('qualRow').classList.toggle('hidden', !(S.cap && S.cap.antiope));
+  n.classList.toggle('hidden', !p);
+  if (p) {   // mêmes couleurs que MDT : cyan = télétexte, magenta = Antiope
+    n.textContent = p.antiope ? 'ANTIOPE' : up(tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext', 'Televideo'));
+    n.style.background = p.antiope ? '#ff6ad5' : '#22d3ee';
+  }
   $('capInfo').textContent = p ? tr(`${p.nPages} pages, ${p.nSubs} sous-pages`, `${p.nPages} pages, ${p.nSubs} subpages`, `${p.nPages} páginas, ${p.nSubs} subpáginas`, `${p.nPages} páginas, ${p.nSubs} subpáginas`, `${p.nPages} Seiten, ${p.nSubs} Unterseiten`, `${p.nPages} pagine, ${p.nSubs} sottopagine`)
     + (p.fromFull ? '' : ' — ' + tr('sans le fichier complet : pages peut-être incomplètes', 'without the full file: pages may be incomplete', 'sem o ficheiro completo: páginas talvez incompletas', 'sin el archivo completo: páginas quizá incompletas', 'ohne vollständige Datei: Seiten evtl. unvollständig', 'senza il file completo: pagine forse incomplete'))
     : (S.cap ? $('capInfo').textContent : '');
@@ -375,9 +416,10 @@ async function send() {
     id,
     chaine: $('fChaine').value.trim(), date: $('fDate').value || '', heure: $('fTime').value || '',
     service: $('fService').value.trim(), archive_id: S.archive || '', etat: S.etat || '', notes: $('fNotes').value.trim(),
-    source: S.files.join(' + '), via: 'TXT-DIRECT', nb_pages: p.nPages, nb_subpages: p.nSubs, apercu: MDT_TT.apercuOf(p.pages),
+    source: S.files.join(' + '), via: 'TXT-DIRECT', norme: p.antiope ? 'antiope' : 'teletext', nb_pages: p.nPages, nb_subpages: p.nSubs, apercu: MDT_TT.apercuOf(p.pages),
     uid: S.user.uid, created_at: Date.now(),
   };
+  if (p.antiope) meta.services = p.services;
   try {
     await db('PUT', 'teletext/' + id, meta);
     try {
@@ -432,6 +474,7 @@ $('btnPick').onclick = async () => {
   const c = await bridge('pickT42').catch(() => null);
   if (c) selectCapture(c);
 };
+$('fQual').onchange = changeQuality;
 $('btnSend').onclick = send;
 $('aSearch').oninput = (e) => { S.q = e.target.value; renderArchives(); };
 $('aList').onclick = (e) => { const c = e.target.closest('.card'); if (!c) return; S.archive = c.dataset.id; renderArchives(); };

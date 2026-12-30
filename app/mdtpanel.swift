@@ -1,7 +1,7 @@
 // TXT-DIRECT — onglet 6 « MDT » : envoi direct à la Machine du Temps.
 // L'interface est la page partagée mdt-panel/mdt.html (identique sous Windows/Linux), affichée dans un WKWebView.
 // Ce fichier fournit le pont : connexion par le navigateur (petit serveur local le temps de l'accord),
-// clé de session dans le trousseau, requêtes réseau vers MDT/Google uniquement, accès aux fichiers .t42.
+// clé de session dans le trousseau, requêtes réseau vers MDT/Google uniquement, accès aux fichiers .t42 et aux pages Antiope.
 import SwiftUI
 import WebKit
 import Network
@@ -68,7 +68,7 @@ final class MDTPanel: NSObject, WKScriptMessageHandlerWithReply {
         case "listT42": return listT42()
         case "pickT42": return pickT42()
         case "readFile":
-            guard let p = a["path"] as? String, p.lowercased().hasSuffix(".t42") else { throw MDTError(code: "fichier") }
+            guard let p = a["path"] as? String, p.lowercased().hasSuffix(".t42") || p.lowercased().hasSuffix("-antiope.json") else { throw MDTError(code: "fichier") }
             return try Data(contentsOf: URL(fileURLWithPath: p)).base64EncodedString()
         case "openURL":
             if let s = a["url"] as? String, s.hasPrefix("https://www.valentindias.fr/"), let u = URL(string: s) { NSWorkspace.shared.open(u) }
@@ -118,17 +118,21 @@ final class MDTPanel: NSObject, WKScriptMessageHandlerWithReply {
         return ["path": u.path, "name": u.lastPathComponent,
                 "size": (attrs?[.size] as? NSNumber)?.intValue ?? 0,
                 "mtime": ((attrs?[.modificationDate] as? Date) ?? Date()).timeIntervalSince1970 * 1000,
-                "squash": FileManager.default.fileExists(atPath: sq) ? sq : NSNull()]
+                "antiope": u.pathExtension.lowercased() == "json",
+                "squash": u.pathExtension.lowercased() == "t42" && FileManager.default.fileExists(atPath: sq) ? sq : NSNull()]
     }
     private func listT42() -> [[String: Any]] {
         guard let dir = model?.outFolder,
               let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [] }
-        return files.filter { $0.pathExtension.lowercased() == "t42" && !$0.lastPathComponent.lowercased().hasSuffix("-squash.t42") }
+        let t42 = files.filter { $0.pathExtension.lowercased() == "t42" && !$0.lastPathComponent.lowercased().hasSuffix("-squash.t42") }
+        let antiope = files.filter { $0.lastPathComponent.hasSuffix("-antiope") }.map(antiopeFile)
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        return (t42 + antiope)
             .map(entry).sorted { ($0["mtime"] as? Double ?? 0) > ($1["mtime"] as? Double ?? 0) }
     }
     private func pickT42() -> Any? {
         let p = NSOpenPanel()
-        p.allowedContentTypes = [.init(filenameExtension: "t42") ?? .data]
+        p.allowedContentTypes = [.init(filenameExtension: "t42") ?? .data, .json]
         p.directoryURL = model?.outFolder
         guard p.runModal() == .OK, var u = p.url else { return nil }
         let name = u.lastPathComponent

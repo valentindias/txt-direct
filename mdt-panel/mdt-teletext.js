@@ -1,5 +1,5 @@
-// Copie de data/teletext.js de la Machine du Temps (MDT) — même lecture des .t42 que l'import du site.
-// À resynchroniser quand le lecteur de MDT change. Seules parseT42, apercuOf, gzipJSON, gridOf, drawTeletext servent ici.
+// Copie de data/teletext.js de la Machine du Temps (MDT) — même lecture des .t42 et de l'Antiope que l'import du site.
+// À resynchroniser quand le lecteur de MDT change. Servent ici : parseFiles, apercuOf, gzipJSON, gridOf, drawTeletext.
 // MDT — Télétexte : lecture des fichiers .t42 (paquets de 42 octets, format vhs-teletext / TXT-DIRECT),
 // stockage compact des pages et rendu sur <canvas> avec la police Bedstead (assets/fonts/bedstead.otf).
 // Décodeur et rendu repris de TXT-DIRECT (windows/app/teletext.js).
@@ -386,11 +386,12 @@ function drawTeletext(ctx, w, h, grid, national, reveal, flashOn, transparent = 
   ctx.textBaseline = 'alphabetic';
   for (let r = 0; r < 25; r++) for (let c = 0; c < 40; c++) {
     const e = grid[r][c];
-    if (e.hidden || e.ch === 0x20) continue;
+    if (e.hidden || (e.ch === 0x20 && !e.ul)) continue;
     if (e.flash && !flashOn) continue;
     if (e.conceal && !reveal) continue;
-    const x = c * cw, y = r * ch, hh = e.dh ? ch * 2 : ch;
+    const x = c * cw, y = r * ch, hh = e.dh ? ch * 2 : ch, ww = e.dw ? cw * 2 : cw;     // dw, ul, glyph : Antiope seulement
     ctx.fillStyle = TT_RGB[e.fg];
+    if (e.ul) { ctx.fillRect(x, y + hh * 0.92, ww + 0.4, hh * 0.08); if (e.ch === 0x20) continue; }
     if (e.mosaic) {
       for (let i = 0; i < 6; i++) if (e.ch & bits[i]) {
         let bx = x + (i % 2) * cw / 2, bw = cw / 2, by = y + ys[i >> 1] * hh, bh = (ys[(i >> 1) + 1] - ys[i >> 1]) * hh;
@@ -404,9 +405,9 @@ function drawTeletext(ctx, w, h, grid, national, reveal, flashOn, transparent = 
       const m = fontMetrics(ctx);
       ctx.save();
       ctx.translate(x, y);
-      ctx.scale(cw / m.adv, hh / (m.asc + m.desc));
+      ctx.scale(ww / m.adv, hh / (m.asc + m.desc));
       ctx.font = '100px Bedstead, monospace';
-      ctx.fillText(ttChar(e.ch, national), 0, m.asc);
+      ctx.fillText(e.glyph || ttChar(e.ch, national), 0, m.asc);
       ctx.restore();
     }
   }
@@ -484,13 +485,97 @@ function parseT42(files) {
   };
 }
 
-/** Liste triée des pages d'un objet pages (clés « 100 », « 1A0 »…), décimales d'abord. */
+/** Liste triée des pages d'un objet pages (clés « 100 », « 1A0 »…), décimales d'abord.
+ *  Les clés viennent des contributeurs et sont insérées dans le HTML : toute autre forme est ignorée. */
 function pageKeys(pages) {
-  return Object.keys(pages || {}).sort((a, b) => parseInt(a, 16) - parseInt(b, 16));
+  const ok = Object.keys(pages || {}).filter((k) => /^([1-8][0-9A-F]{2}|[0-9A-F]{3}-([0-9A-F]{3}|XXX))$/.test(k));
+  const rank = (k) => (k.length === 3 ? parseInt(k, 16) : parseInt(k.slice(0, 3), 16) * 0x2000 + (k.endsWith('XXX') ? 0x1FFF : parseInt(k.slice(4), 16)));
+  return ok.sort((a, b) => rank(a) - rank(b));
+}
+
+// ── Antiope ─────────────────────────────────────────────────────────────────────
+// Télétexte français des années 80. TXT-DIRECT écrit « <capture>-antiope.json » :
+//   { format: 'antiope', services: [{ channel, name, pages: [{ page, version, copies, lost, rows }] }] }
+// Une rangée = [caractères, couleurs, fonds, attributs en hexadécimal]. Dans MDT, la clé d'une page est
+// « voie-numéro » (« 007-002 », « 007-XXX » si le numéro est illisible), ses versions tiennent lieu de sous-pages.
+const isAntiope = (key) => /^[0-9A-F]{3}-/.test(key || '');
+
+function antiopeGrid(entry) {
+  const blank = () => ({ ch: 0x20, fg: 7, bg: 0, mosaic: false, separated: false, flash: false, conceal: false, dh: false, hidden: false });
+  const rows = Array.isArray(entry.a) ? entry.a : [];
+  return Array.from({ length: 25 }, (_, r) => {
+    const row = Array.isArray(rows[r]) ? rows[r].map(String) : [];
+    const chars = Array.from(row[0] || '');
+    return Array.from({ length: 40 }, (_, c) => {
+      const e = blank(), g = chars[c];
+      if (g === undefined) return e;
+      const f = parseInt((row[3] || '').substr(c * 2, 2), 16) || 0;
+      e.fg = (+(row[1] || '')[c] || 0) & 7; e.bg = (+(row[2] || '')[c] || 0) & 7;
+      e.mosaic = !!(f & 1); e.separated = !!(f & 2); e.flash = !!(f & 4); e.conceal = !!(f & 8);
+      e.dh = !!(f & 0x10) && r < 24; e.dw = !!(f & 0x20); e.hidden = !!(f & 0x40); e.ul = !!(f & 0x80);
+      if (e.mosaic) e.ch = g.charCodeAt(0) & 0x7F;
+      else if (g !== ' ') { e.ch = 0x21; e.glyph = g; }
+      return e;
+    });
+  });
+}
+
+const ANTIOPE_MONTHS = ['JANVIER', 'FEVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOUT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DECEMBRE'];
+/** Date la plus citée dans les pages, si elles donnent l'année (« JEUDI 12 JUILLET 84 », « 12/07/84 », « 12-7-84 »). */
+function antiopeDate(texts) {
+  const votes = new Map();
+  const add = (d, m, y) => {
+    y = +y < 100 ? 1900 + +y : +y; d = +d; m = +m;
+    if (y < 1976 || y > 1996 || m < 1 || m > 12 || d < 1 || d > 31) return;
+    const k = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    votes.set(k, (votes.get(k) || 0) + 1);
+  };
+  for (const raw of texts) {
+    const s = raw.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    for (const m of s.matchAll(/(?<![\d.\/-])(\d{1,2})([-.\/])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/g)) add(m[1], m[3], m[4]);
+    for (const m of s.matchAll(new RegExp('(?<!\\d)(\\d{1,2}) +(' + ANTIOPE_MONTHS.join('|') + ') +(\\d{4}|\\d{2})(?!\\d)', 'g'))) add(m[1], ANTIOPE_MONTHS.indexOf(m[2]) + 1, m[3]);
+  }
+  const best = [...votes].sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= 2 ? best[0] : '';
+}
+
+/** Lit le fichier de TXT-DIRECT. maxLost : octets manquants acceptés ; la meilleure version d'une page est gardée
+ *  si elle passe ce seuil. Même forme de résultat que parseT42, plus services { voie: nom }. */
+function parseAntiope(json, maxLost = Infinity) {
+  if (!json || json.format !== 'antiope' || !Array.isArray(json.services)) throw new Error('antiope-format');
+  const pages = {}, services = {}, texts = [];
+  let nPages = 0, nSubs = 0, skipped = 0;
+  for (const s of json.services) {
+    const ch = String(s.channel || '');
+    if (!/^[0-9A-F]{3}$/.test(ch) || !Array.isArray(s.pages)) continue;
+    for (const p of s.pages) {
+      const key = ch + '-' + (/^[0-9A-F]{3}$/.test(p.page) ? p.page : 'XXX');
+      if (!Array.isArray(p.rows) || p.rows.length !== 25) continue;
+      const lost = Math.max(0, Number(p.lost) || 0);
+      if (lost > maxLost) { skipped++; continue; }
+      const subs = pages[key] = pages[key] || {};
+      if (!Object.keys(subs).length) nPages++;
+      const entry = { a: p.rows.map((row) => row.slice(0, 4).map(String)), l: lost, c: Number(p.copies) || 0 };
+      subs[String(Object.keys(subs).length + 1).padStart(4, '0')] = entry;
+      nSubs++;
+      texts.push(textOf(entry));
+      services[ch] = String(s.name || '').slice(0, 40);
+    }
+  }
+  const names = Object.values(services).filter(Boolean);
+  return { antiope: true, pages, nPages, nSubs, skipped, services, service: names.join(' · '), header: names.join(' '),
+    fromFull: true, date: antiopeDate(texts), time: '' };
+}
+
+/** Fichiers choisis par l'utilisateur ([{ name, buffer }]) : Antiope si l'un d'eux est un .json, sinon .t42. */
+function parseFiles(files, maxLost) {
+  const json = files.find((f) => /\.json$/i.test(f.name));
+  return json ? parseAntiope(JSON.parse(new TextDecoder().decode(json.buffer)), maxLost) : parseT42(files);
 }
 
 /** Grille affichable d'une sous-page enregistrée (avec « P100 » dans les 8 premières colonnes). */
 function gridOf(entry, pageKey) {
+  if (entry.a) return antiopeGrid(entry);
   const flat = unb64(entry.d);
   const rows = Array.from({ length: 25 }, (_, r) => flat.subarray(r * 40, r * 40 + 40));
   return layoutPage({ rows }, ('P' + pageKey).padEnd(8, ' '));
@@ -499,13 +584,23 @@ function gridOf(entry, pageKey) {
 /** Texte brut d'une sous-page (recherche). */
 function textOf(entry) {
   const g = gridOf(entry, '');
-  return g.map((row) => row.map((e) => (e.mosaic || e.hidden || e.ch < 0x20 ? ' ' : ttChar(e.ch, entry.n))).join('').replace(/\s+$/, '')).join('\n');
+  return g.map((row) => row.map((e) => (e.mosaic || e.hidden || e.ch <= 0x20 ? ' ' : e.glyph || ttChar(e.ch, entry.n))).join('').replace(/\s+$/, '')).join('\n');
 }
 
 /** Aperçu enregistré avec les métadonnées (≈ 1,4 Ko) : page 100 si présente, sinon la première. */
 function apercuOf(pages) {
-  const keys = pageKeys(pages), k = keys.indexOf('100') !== -1 ? '100' : keys[0];
-  if (!k) return null;
+  const keys = pageKeys(pages);
+  if (!keys.length) return null;
+  if (isAntiope(keys[0])) {     // pas de page 100 : la plus remplie, parmi les mieux reçues
+    let best = null, score = -Infinity;
+    for (const p of keys) {
+      const e = pages[p][Object.keys(pages[p]).sort()[0]];
+      const s = antiopeGrid(e).flat().filter((x) => x.bg || x.mosaic).length - 25 * (e.l || 0);
+      if (s > score) { score = s; best = { p, a: e.a, l: e.l }; }
+    }
+    return best;
+  }
+  const k = keys.indexOf('100') !== -1 ? '100' : keys[0];
   const e = pages[k][Object.keys(pages[k]).sort()[0]];
   return { p: k, n: e.n, d: e.d };
 }
@@ -571,6 +666,6 @@ async function deletePages(id) {
   return storeCall('DELETE', id);
 }
 
-window.MDT_TT = { parseT42, pageKeys, gridOf, textOf, drawTeletext, CHARSET_NAMES, hex,
+window.MDT_TT = { parseT42, parseAntiope, parseFiles, isAntiope, pageKeys, gridOf, textOf, drawTeletext, CHARSET_NAMES, hex,
   apercuOf, savePages, loadPages, deletePages, gzipJSON, gunzipJSON };
 })();

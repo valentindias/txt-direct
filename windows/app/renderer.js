@@ -717,7 +717,7 @@ function drawVBI() {
 function mdtNotify(m) { const f = $('mdtFrame'); if (f && f.contentWindow) f.contentWindow.postMessage(m, '*'); }
 function t42Entry(p) {
   const st = fs.statSync(p), sq = p.replace(/\.t42$/i, '-squash.t42');
-  return { path: p, name: path.basename(p), size: st.size, mtime: st.mtimeMs, squash: fs.existsSync(sq) ? sq : null };
+  return { path: p, name: path.basename(p), size: st.size, mtime: st.mtimeMs, antiope: /\.json$/i.test(p), squash: /\.t42$/i.test(p) && fs.existsSync(sq) ? sq : null };
 }
 const MDT_CALLS = {
   env: () => ({ lang, version: P && P.version }),
@@ -728,16 +728,18 @@ const MDT_CALLS = {
   http: (a) => ipcRenderer.invoke('mdt-http', a),
   listT42: () => {
     if (!S.outFolder || !fs.existsSync(S.outFolder)) return [];
-    return fs.readdirSync(S.outFolder).filter((n) => /\.t42$/i.test(n) && !/-squash\.t42$/i.test(n))
+    const names = fs.readdirSync(S.outFolder);
+    const antiope = names.filter((n) => /-antiope$/.test(n)).map((n) => path.join(n, n + '.json')).filter((n) => fs.existsSync(path.join(S.outFolder, n)));
+    return names.filter((n) => /\.t42$/i.test(n) && !/-squash\.t42$/i.test(n)).concat(antiope)
       .map((n) => t42Entry(path.join(S.outFolder, n))).sort((a, b) => b.mtime - a.mtime);
   },
   pickT42: async () => {
-    const r = await ipcRenderer.invoke('open-dialog', { properties: ['openFile'], defaultPath: S.outFolder, filters: [{ name: 'Télétexte', extensions: ['t42'] }] });
+    const r = await ipcRenderer.invoke('open-dialog', { properties: ['openFile'], defaultPath: S.outFolder, filters: [{ name: 'Télétexte', extensions: ['t42', 'json'] }] });
     if (r.canceled || !r.filePaths[0]) return null;
     const p = r.filePaths[0].replace(/-squash\.t42$/i, '.t42');
     return fs.existsSync(p) ? t42Entry(p) : t42Entry(r.filePaths[0]);
   },
-  readFile: (a) => { if (!/\.t42$/i.test(a.path)) throw new Error('fichier'); return fs.readFileSync(a.path).toString('base64'); },
+  readFile: (a) => { if (!/(\.t42|-antiope\.json)$/i.test(a.path)) throw new Error('fichier'); return fs.readFileSync(a.path).toString('base64'); },
   openURL: (a) => { if (/^https:\/\/www\.valentindias\.fr\//.test(a.url)) ipcRenderer.invoke('open-external', a.url); return true; },
 };
 window.addEventListener('message', async (e) => {

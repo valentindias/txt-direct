@@ -76,8 +76,12 @@ a { color: var(--cyan); cursor: pointer; }
 
     <div class="h" style="margin-top:10px" data-t="Capture à envoyer|Capture to upload|Captura a enviar|Captura que enviar|Hochzuladende Aufnahme|Cattura da inviare"></div>
     <select id="capSel"></select>
-    <div class="row"><button class="btn panel" id="btnPick" data-t="Autre fichier .t42…|Other .t42 file…|Outro ficheiro .t42…|Otro archivo .t42…|Andere .t42-Datei…|Altro file .t42…"></button><button class="btn panel" id="btnRescan" data-t="Actualiser|Refresh|Atualizar|Actualizar|Aktualisieren|Aggiorna"></button></div>
-    <div class="det" id="capInfo"></div>
+    <div class="row"><button class="btn panel" id="btnPick" data-t="Autre fichier…|Other file…|Outro ficheiro…|Otro archivo…|Andere Datei…|Altro file…"></button><button class="btn panel" id="btnRescan" data-t="Actualiser|Refresh|Atualizar|Actualizar|Aktualisieren|Aggiorna"></button></div>
+    <div class="row hidden" id="qualRow">
+      <label class="hint" for="fQual" data-t="Pages à garder|Pages to keep|Páginas a guardar|Páginas que conservar|Zu behaltende Seiten|Pagine da conservare"></label>
+      <select id="fQual" style="flex:1;min-width:0;width:auto"></select>
+    </div>
+    <div><span class="lbl hidden" id="capNorme"></span> <span class="det" id="capInfo"></span></div>
     <div class="err" id="capErr"></div>
     <div class="sendbox">
       <canvas class="prev" id="prev" width="800" height="600"></canvas>
