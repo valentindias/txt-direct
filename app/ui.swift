@@ -337,7 +337,7 @@ struct ContentView: View {
                 Button { m.uiTab = t } label: {
                     HStack(spacing: 0) {
                         Text(" \(t.rawValue) ").foregroundStyle(TT.black).background(t.color)
-                        Text(" " + ttUpper(t.title) + " ").foregroundStyle(sel ? TT.black : t.color)
+                        Text(" " + (t == .teletext && m.antiopeDetected ? "ANTIOPE" : ttUpper(t.title)) + " ").foregroundStyle(sel ? TT.black : t.color)
                         if t == .teletext && !m.ttPages.isEmpty {
                             Text("\(m.ttPages.count) ").foregroundStyle(sel ? TT.black : TT.white).font(TT.font(12))
                         }
@@ -566,6 +566,41 @@ struct ContentView: View {
         }
     }
 
+    // Antiope : choix du service (programmes, météo, route…) ; les voies mal lues sont rangées dans « Autres »
+    var antiopeRow: some View {
+        let all = Array(m.antiope.enumerated())
+        let main = all.filter { $0.element.readable }, others = all.filter { !$0.element.readable }
+        return HStack(spacing: 6) {
+            ForEach(main, id: \.offset) { i, v in
+                let sel = m.showAntiope && i == m.antiopeService
+                Button("\(v.label) \(v.pages.count)") { m.showAntiope = true; m.antiopeService = i }
+                    .buttonStyle(TTButtonStyle(bg: sel ? TT.magenta : TT.panel, fg: sel ? TT.black : TT.magenta, size: 13))
+                    .lineLimit(1)
+                    .help(tr("Voie \(v.channel)", "Channel \(v.channel)", "Canal \(v.channel)", "Canal \(v.channel)", "Kanal \(v.channel)", "Canale \(v.channel)"))
+            }
+            if !others.isEmpty {
+                let sel = m.showAntiope && others.contains { $0.offset == m.antiopeService }
+                Menu {
+                    ForEach(others, id: \.offset) { i, v in
+                        Button("\(v.label) · \(v.pages.count) p.") { m.showAntiope = true; m.antiopeService = i }
+                    }
+                } label: {
+                    Text((sel ? m.currentAntiope?.label ?? "" : ttUpper(tr("Autres", "Others", "Outros", "Otros", "Andere", "Altri")) + " \(others.count)") + " ▼")
+                }
+                .menuStyle(.button).menuIndicator(.hidden)
+                .buttonStyle(TTButtonStyle(bg: sel ? TT.magenta : TT.panel, fg: sel ? TT.black : TT.dim, size: 13))
+                .fixedSize()
+                .help(tr("Voies très abîmées, souvent des erreurs de lecture", "Badly damaged channels, often reading errors", "Canais muito danificados, muitas vezes erros de leitura", "Canales muy dañados, a menudo errores de lectura", "Stark beschädigte Kanäle, oft Lesefehler", "Canali molto danneggiati, spesso errori di lettura"))
+            }
+            if m.store.packets > 0 {
+                Button(ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext"))) { m.showAntiope = false }
+                    .buttonStyle(TTButtonStyle(bg: m.showAntiope ? TT.panel : TT.yellow, fg: m.showAntiope ? TT.yellow : TT.black, size: 13))
+                    .help(tr("Afficher ce qui a été décodé en télétexte ordinaire", "Show what was decoded as ordinary teletext", "Mostrar o que foi descodificado como teletexto normal", "Mostrar lo que se decodificó como teletexto normal", "Anzeigen, was als normaler Videotext dekodiert wurde", "Mostra ciò che è stato decodificato come teletext normale"))
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
     // 3. Télétexte : fichier, extraction, index des pages
     var teletextTab: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -595,7 +630,7 @@ struct ContentView: View {
                         .buttonStyle(TTButtonStyle(bg: TT.yellow, size: 12))
                         .disabled(m.selectedVBI == nil || m.isCapturing || !FileManager.default.fileExists(atPath: m.selectedVBI?.path ?? ""))
                 }
-                if m.antiopeDetected && !m.isDecoding && !m.isCapturing {
+                if m.antiopeDetected && m.store.packets == 0 && !m.isDecoding && !m.isCapturing {
                     Button(ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext"))) { m.decodeTeletext() }
                         .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.yellow, size: 12))
                         .help(tr("Extraire aussi le télétexte ordinaire de ce fichier", "Also extract ordinary teletext from this file", "Extrair também o teletexto normal deste ficheiro", "Extraer también el teletexto normal de este archivo", "Auch normalen Videotext aus dieser Datei extrahieren", "Estrai anche il teletext normale da questo file"))
@@ -621,6 +656,7 @@ struct ContentView: View {
             if m.isDecoding && m.liveDecoding && m.decodeLag >= 60 {
                 TTHint(text: tr("Le décodage prend du retard : il continuera après l'arrêt, rien n'est perdu.", "Decoding is falling behind: it will continue after stopping, nothing is lost.", "A descodificação está atrasada: continuará depois de parar, nada se perde.", "La decodificación va con retraso: continuará tras la parada, no se pierde nada.", "Die Dekodierung hängt hinterher: Sie läuft nach dem Stopp weiter, nichts geht verloren.", "La decodifica è in ritardo: continuerà dopo l'arresto, non si perde nulla."), color: TT.yellow)
             }
+            if !m.antiope.isEmpty && !m.isDecoding { antiopeRow }
             if !m.ttPages.isEmpty {
                 HStack(spacing: 8) {
                     TTChip(text: ttUpper(tr("INDEX", "INDEX", "ÍNDICE", "ÍNDICE", "INDEX", "INDICE")), bg: TT.yellow)
@@ -895,19 +931,10 @@ struct TeletextPanel: View {
             HStack(spacing: 10) {
                 TTLabel(text: m.showAntiope ? "ANTIOPE" : ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext")), bg: TT.yellow)
                 if m.showAntiope {
-                    ForEach(m.antiope.indices, id: \.self) { i in
-                        Button(m.antiope[i].channel) { m.antiopeService = i }
-                            .buttonStyle(TTButtonStyle(bg: i == m.antiopeService ? TT.cyan : TT.panel, fg: i == m.antiopeService ? TT.black : TT.cyan, size: 12))
-                            .help(m.antiope[i].name.isEmpty ? m.antiope[i].channel : m.antiope[i].name)
-                    }
+                    if let v = m.currentAntiope { TTText(v.label, size: 13).lineLimit(1) }
                     if let p = m.currentAntiopePage, p.lost > 0 {
                         TTText(tr("\(p.lost) manquants", "\(p.lost) missing", "\(p.lost) em falta", "\(p.lost) perdidos", "\(p.lost) fehlen", "\(p.lost) mancanti"), size: 11, color: p.lost > 100 ? TT.red : TT.dim).lineLimit(1)
                     }
-                }
-                if !m.antiope.isEmpty && m.store.packets > 0 && !m.isDecoding {
-                    Button("⇄") { m.showAntiope.toggle() }
-                        .buttonStyle(TTButtonStyle(bg: TT.panel, fg: TT.yellow, size: 12))
-                        .help(tr("Passer du télétexte à l'Antiope", "Switch between teletext and Antiope", "Alternar entre teletexto e Antiope", "Cambiar entre teletexto y Antiope", "Zwischen Videotext und Antiope wechseln", "Passa dal teletext ad Antiope"))
                 }
                 if let s = m.ttBroadcast.status {
                     TTText(s, size: 13, color: TT.white).lineLimit(1)

@@ -17,6 +17,9 @@ struct AntiopeService {
     let pages: [Int: [AntiopePage]]        // numéro → versions, la meilleure d'abord
     var list: [TTPageInfo] { pages.keys.sorted().map { TTPageInfo(page: $0, subs: Array(0..<pages[$0]!.count)) } }
     var count: Int { pages.values.reduce(0) { $0 + $1.count } }
+    var label: String { name.isEmpty ? channel : name }
+    /// Faux pour une voie mal lue : sans nom, une seule page, et presque vide.
+    var readable: Bool { !name.isEmpty || count > 1 || pages.values.contains { $0.contains { $0.lost <= 100 } } }
 }
 
 /// Numéro donné aux pages dont l'en-tête n'a pas pu être lu.
