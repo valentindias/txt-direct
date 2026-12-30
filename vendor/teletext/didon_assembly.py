@@ -223,16 +223,13 @@ def same(a, b):
     return both.sum() > 0.3 * n and (x == y)[both].mean() > 0.72
 
 
-def assemble(packets, times, residual, jobs=None, min_passages=3, max_lost=0.4, progress=None):
-    """Distinct articles of a channel, best first: lists [bytes from SOH, passages, share lost, all the copies]."""
-    number, _ = unwrap(times, NIBBLE[packets[:, 3]].astype(int))
-    firsts = list(range(0, max(int(number[-1]) - OVERLAP, 1), SECTION - OVERLAP))
-    found = []
-    for i, first in enumerate(firsts):
-        part = (number >= first) & (number < first + SECTION if i < len(firsts) - 1 else True)
-        if part.sum() > 1:
-            step = progress and (lambda x, i=i: progress((i + x) / len(firsts)))
-            found += assemble_section(packets[part], times[part], residual[part], jobs, min_passages, max_lost, step)
+def assemble(packets, times, residual, jobs=None, min_passages=3, max_lost=0.4, progress=None, readable=None):
+    """Distinct articles of a channel, best first: lists [bytes from SOH, passages, share lost, all the copies].
+    readable(page): can its header be read? Such articles are preferred to the others."""
+    parts, found = list(sections(packets, times, residual)), []
+    for i, (_, *part) in enumerate(parts):
+        step = progress and (lambda x, i=i: progress((i + x) / len(parts)))
+        found += assemble_section(*part, jobs, min_passages, max_lost, step)
     found.sort(key=lambda f: 3 * f[2] - min(f[3], 1.5))
     out = []
     for page, n, lost, _ in found:
@@ -241,7 +238,7 @@ def assemble(packets, times, residual, jobs=None, min_passages=3, max_lost=0.4, 
             twin[3].append(page)
         else:
             out.append([page, n, lost, [page]])
-    return out
+    return distinct(out, parts, readable or (lambda page: True))
 
 
 def assemble_section(packets, times, residual, jobs, min_passages, max_lost, progress):
@@ -277,3 +274,79 @@ def assemble_section(packets, times, residual, jobs, min_passages, max_lost, pro
         pool.close()        # leaving 'with' alone kills the workers, which can block for ever when one is just starting
         pool.join()
     return found
+
+
+def explained(stream, page):
+    """Packets that this page explains: (packet number, equal bytes, compared bytes)."""
+    s, out = stream.scores(page), []
+    while True:
+        j = int(s.argmax())
+        if s[j] < THRESHOLD:
+            break
+        s[max(0, j - 1600):j + 1600] = -1e9
+        address = j - WINDOW
+        part = stream.extent(page, address)
+        if not part:
+            continue
+        q = stream.piece(address)
+        at = np.arange(*part)
+        at = at[(q[at] >= 0) & (page[at] >= 0)]
+        row = (at + address) // PACKET
+        if not len(row):
+            continue
+        first = row.min()
+        n, ok = np.bincount(row - first), np.bincount(row - first, page[at] == q[at]).astype(int)
+        for k in np.where(n >= 12)[0]:
+            out.append((first + k, ok[k], n[k]))
+    return np.array(out, int).reshape(-1, 3)
+
+
+def distinct(articles, parts, readable, share=0.1, margin=3):
+    """Every packet belongs to one page: an article is kept if enough of its packets (3, and this share of them) are its
+    own, being explained clearly better by it than by the articles already kept. Copies, pieces of pages and mixtures of
+    several pages explain nothing more than the real pages. An updated page does, unless only a few characters changed.
+    parts: see sections()."""
+    claims, size = [[] for _ in articles], 0
+    for first, *part in parts:              # one stream at a time: they take much memory
+        stream = Stream(*part)
+        size = max(size, first + int(stream.number[-1]) + 200)
+        for a, c in zip(articles, claims):
+            page = np.full(WINDOW, -1, np.int16)
+            page[:min(len(a[0]), WINDOW)] = a[0][:WINDOW]
+            c.append(explained(stream, page) + (first, 0, 0))
+    claims = [np.unique(np.concatenate(c), axis=0) for c in claims]         # the sections overlap
+    for c in claims:
+        c[:, 0] = np.clip(c[:, 0], 0, size - 1)
+    numbered = [readable(a[0]) for a in articles]
+
+    def own(i, others):
+        c = claims[i]
+        good = c[(c[:, 1] >= 0.85 * c[:, 2]) & (c[:, 1] >= others[c[:, 0]] + margin)]
+        return len(np.unique(good[:, 0])) >= max(3, share * len(np.unique(c[:, 0])))
+
+    def best(chosen):
+        out = np.zeros(size, int)
+        for i in chosen:
+            np.maximum.at(out, claims[i][:, 0], claims[i][:, 1])
+        return out
+
+    order = sorted(range(len(articles)), key=lambda i: (not numbered[i], 3 * articles[i][2] - min(articles[i][1], 10) / 20))
+    seen, kept = np.zeros(size, int), []
+    for i in order:
+        if own(i, seen):
+            kept.append(i)
+            np.maximum.at(seen, claims[i][:, 0], claims[i][:, 1])
+    for i in kept[::-1]:                    # a mixture may have been taken first
+        if not own(i, best(k for k in kept if k != i)):
+            kept.remove(i)
+    return [articles[i] for i in sorted(kept)]
+
+
+def sections(packets, times, residual):
+    """The channel in overlapping parts: [(first number, packets, times, residual)]."""
+    number, _ = unwrap(times, NIBBLE[packets[:, 3]].astype(int))
+    firsts = list(range(0, max(int(number[-1]) - OVERLAP, 1), SECTION - OVERLAP))
+    for i, first in enumerate(firsts):
+        part = (number >= first) & (number < first + SECTION if i < len(firsts) - 1 else True)
+        if part.sum() > 1:
+            yield int(number[part][0]), packets[part], times[part], residual[part]

@@ -406,6 +406,25 @@ def read_header(body):
         return None
 
 
+HAMMING7 = np.array([int(c) & 0x7f for c in HAMMING])
+NEAREST = np.array([min(range(16), key=lambda n: bin((v ^ HAMMING7[n])).count('1')) for v in range(128)])
+
+
+def repair_header(page):
+    """(header, start of the content, corrected bytes) of an assembled article, SOH RS included. Its bytes have lost
+    their parity bit, but the seven others still are a Hamming code: one wrong bit in each byte can be corrected."""
+    codes = page[2:18]
+    known = codes >= 0
+    fixed = np.where(known, HAMMING7[NEAREST[np.maximum(codes, 0)]], LOST)
+    found = read_header(np.where(known & ~ODD[np.maximum(fixed, 0)], fixed | 0x80, fixed))
+    if not found:
+        return None
+    wrong = int((fixed != codes)[:found[1]].sum())
+    if wrong > found[1] // 3 or wrong and not found[0]['page'].isdigit():          # not a header, or a wrong number
+        return None
+    return (*found, wrong)
+
+
 class Pages(object):
     """Copies of each page, grouped by text and voted byte by byte."""
 
@@ -686,11 +705,11 @@ class Assembled(object):
             versions = Counter()
             for page, passages, _, copies in found:
                 bodies = [np.array([b if b < 0 or ODD[b] else b | 0x80 for b in c[2:].tolist()]) for c in copies]
-                headers = [h for h in map(read_header, bodies) if h]
-                own = read_header(bodies[0])
+                headers = [h for h in map(repair_header, copies) if h]
+                own = repair_header(copies[0])
                 # number most often read among the copies; 'XXX' if none is readable
-                number = Counter(h['page'] for h, _ in headers).most_common(1)[0][0] if headers else 'XXX'
-                header, start = own or (headers[0] if headers else ({'link': 8}, 10))
+                number = Counter(h['page'] for h, *_ in headers).most_common(1)[0][0] if headers else 'XXX'
+                header, start, _ = own or (headers[0] if headers else ({'link': 8}, 10, 0))
                 versions[number] += 1
                 yield channel, number, versions[number], passages, {**header, 'page': number}, bodies[0][start:]
 
@@ -715,7 +734,7 @@ def decode_timed(packets, times, residual, jobs=None, max_loss=0.15, progress=No
         if bodies and np.mean([(body >= 0).all() for body in bodies]) > 0.5 and len(bodies) > len(k) / 20:
             continue
         if didon_assembly.Stream(*part).loss > max_loss:
-            found = didon_assembly.assemble(*part, jobs=jobs, progress=step)
+            found = didon_assembly.assemble(*part, jobs=jobs, progress=step, readable=lambda page: repair_header(page) is not None)
             if found:
                 damaged[address == channel] = True
                 articles_found['%03X' % channel] = found
