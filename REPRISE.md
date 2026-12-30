@@ -6,6 +6,9 @@ Bouton « Grabar » : validé le 30 décembre sous Windows avec un vrai VGB100 (
 Les fichiers de la 2.1.2 ont été remplacés le 25 décembre au soir, sans changer de numéro : la nouvelle version se
 reconnaît à la case « Décodage précis du télétexte » (onglet 5, Windows et Linux).
 
+Windows n'est plus présenté comme une version d'essai (zip remplacé juste après la publication) ; Linux l'est toujours.
+Ménage du 31 décembre : plus aucune ancienne version sur le Mac Mini, elles se reconstruisent depuis leur étiquette.
+
 ## Reprendre sur un autre Mac
 ```sh
 git clone https://github.com/valentindias/txt-direct.git && cd txt-direct
@@ -49,5 +52,8 @@ probable sur la ligne entière (Viterbi, parité et Hamming), avec une réponse 
 ## Construire et publier (fait ainsi pour la 2.2.0)
 - Construire sur le Mac Mini (`~/vm/vgb100`) : `app/build.sh`, `windows/build-win.sh`, `linux/build-linux.sh`. Les versions
   Windows et Linux écrivent toutes deux dans `windows/app/` : ne pas les lancer en même temps dans la même copie.
+- Pour les construire ensemble : une copie du dépôt et un `TMPDIR` chacune, avec `windows/app/node_modules` copié et des liens
+  vers `tt-venv`, `windows/deps` et `linux/deps`.
+- Numéro de version : `app/build.sh`, `windows/app/package.json` et `package-lock.json`, `README.md`.
 - Fichiers de la 2.2.0 : `~/vm/TXT-DIRECT-2.2.0/` sur le Mac Mini.
 - Par SSH, `gh` n'a pas pu s'identifier sur le Mac Mini : vérifier `gh auth status` dans son Terminal avant de publier.

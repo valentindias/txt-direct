@@ -1,16 +1,17 @@
-# Antiope — point de reprise (30 décembre 2026)
+# Antiope — point de reprise (31 décembre 2026)
 
 Réuni à `main` pour la 2.2.0. Décodeur en ligne de commande, **essayé sur de vraies cassettes**, et intégré aux apps **Mac**
-et **Windows** (Linux : scripts prêts, jamais construit ni essayé).
+et **Windows**. Linux : même interface, extraction essayée dans une machine virtuelle (mêmes 97 pages que sur Mac), jamais avec un boîtier.
 
 | Cassette (VGB100) | Durée | Paquets | Pages proposées | Sans octet manquant | 20 octets manquants au plus |
 |---|---|---|---|---|---|
 | TF1, 12 juillet 1984, V2000 | 10 min | 33 553 | 351 | 119 | 184 |
 | TF1, janvier 1987, VHS, environ 80 % de paquets perdus | 8 min | 23 295 | 191 | 36 | 89 |
+| TF1, 20 juillet 1984 (`cassette-20261230-2257`), avant le tri | 15 min | 97 685 | 629 | 298 | |
 | France 3, « FR3.NAT1 » | 17 s | 388 | 1 | | |
 
-Voies de TF1 : 001 programmes, 004 Antiope Route, 007 Antiope Météo. Ces nombres comptent des doublons et quelques mélanges
-de pages. « Sans octet manquant » ne veut pas dire sans faute : il reste des lettres fausses, surtout sur la route.
+Voies de TF1 : 001 programmes, 004 Antiope Route, 007 Antiope Météo. Ces nombres datent d'avant le tri : ils comptent
+des doublons et quelques mélanges de pages. « Sans octet manquant » ne veut pas dire sans faute : il reste des lettres fausses, surtout sur la route.
 
 ## Langues : fait
 L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembre).
@@ -30,9 +31,9 @@ L'italien est fusionné dans `main`, puis `main` dans cette branche (30 décembr
    pendant l'enregistrement). Reste à réduire les lettres fausses. L'assemblage a été accéléré (31 décembre) :
    environ 3 min 20 pour la cassette de 1984, avec 6 processus sur un Mac chargé, pour presque les mêmes pages.
 3. **App Mac : fait** (détection, extraction après l'enregistrement, affichage, export). Essayé avec un faux boîtier qui
-   rejoue la cassette de 1984 ; **reste à essayer avec le vrai**. Pages affichées pendant
+   rejoue la cassette de 1984 ; puis captures réelles faites par Valentin. Pages affichées pendant
    l'enregistrement (`vendor/teletext/didon_live.py`). **App Windows : fait**, extraction essayée
-   avec le vrai boîtier (TF1, 20 juillet 1984). Reste Linux.
+   avec le vrai boîtier (TF1, 20 juillet 1984). Linux : reste un essai avec un vrai boîtier.
 4. Émission d'Antiope dans TXT-INJECT ; `tests/antiope_signal.py` peut servir de base.
 
 ## Utiliser
@@ -50,7 +51,7 @@ tests/antiope.sh                                                                
 | `tests/antiope.py`, `antiope_signal.py` | générateur de signal, règles du langage, dégradations, non-confusion avec le télétexte |
 
 ## Dans l'app Mac (`app/antiope.swift`, `AppModel`)
-- **Détection** : `--probe last` sur les 100 dernières images, 12 s après le début puis toutes les 15 s ; `--probe all` sur des
+- **Détection** : `--probe last` sur les 100 dernières images, 12 s après le début puis toutes les 11 s environ ; `--probe all` sur des
   extraits répartis dans le fichier pour « Extraire ». Critère : une voie avec au moins 8 paquets pleins (32 octets). Le
   télétexte ordinaire et les simples identifications de réseau (France 3 : voies 410 et 063) n'y arrivent pas.
 - **Reconnue en direct** : le décodeur de télétexte est arrêté (il ne donnerait que du charabia), `--live` lit la suite et
