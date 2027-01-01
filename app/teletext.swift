@@ -286,6 +286,7 @@ final class TeletextStore: @unchecked Sendable {
     private var minuteVotes: [Int: Int] = [:]
     private var _version = 0
     private var _packets = 0
+    private var cleanRows = 0
     private var serial = 0
     private var openPages: [ObjectIdentifier: TTSubPage] = [:]
     /// Nombre minimal de réceptions d'une page pour l'afficher (1 pour un fichier déjà corrigé)
@@ -295,6 +296,9 @@ final class TeletextStore: @unchecked Sendable {
 
     var version: Int { lock.lock(); defer { lock.unlock() }; return _version }
     var packets: Int { lock.lock(); defer { lock.unlock() }; return _packets }
+    /// De vraies lignes de texte ont été lues. Un signal Antiope décodé comme du télétexte donne des milliers de paquets,
+    /// mais aucune ligne faite seulement de lettres et d'espaces (mesuré : 0, contre 143 sur une bande très abîmée).
+    var real: Bool { lock.lock(); defer { lock.unlock() }; return cleanRows >= 3 }
 
     func feed(_ data: Data) {
         lock.lock(); defer { lock.unlock() }
@@ -308,12 +312,23 @@ final class TeletextStore: @unchecked Sendable {
         _version += 1
     }
 
+    private func cleanText(_ row: ArraySlice<UInt8>) -> Bool {
+        var letters = 0, blanks = 0, seen = Set<UInt8>()
+        for b in row {
+            let c = b & 0x7F
+            if c <= 0x20 { blanks += 1 } else if (0x61...0x7A).contains(c | 0x20) { letters += 1 }
+            seen.insert(c)
+        }
+        return letters >= 22 && letters + blanks >= 37 && seen.count > 10
+    }
+
     private func process(_ p: [UInt8], _ o: Int) {
         let a = ham(p[o]), b = ham(p[o + 1])
         guard a >= 0, b >= 0 else { return }
         _packets += 1
         let mag = (a & 7) == 0 ? 8 : (a & 7)
         let row = (a >> 3) | (b << 1)
+        if row >= 1 && row <= 23 && cleanRows < 3 && cleanText(p[(o + 2)..<(o + 42)]) { cleanRows += 1 }
         switch row {
         case 0:
             findService(p[(o + 10)..<(o + 42)])

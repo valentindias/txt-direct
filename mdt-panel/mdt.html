@@ -77,6 +77,10 @@ a { color: var(--cyan); cursor: pointer; }
     <div class="h" style="margin-top:10px" data-t="Capture à envoyer|Capture to upload|Captura a enviar|Captura que enviar|Hochzuladende Aufnahme|Cattura da inviare"></div>
     <select id="capSel"></select>
     <div class="row"><button class="btn panel" id="btnPick" data-t="Autre fichier…|Other file…|Outro ficheiro…|Otro archivo…|Andere Datei…|Altro file…"></button><button class="btn panel" id="btnRescan" data-t="Actualiser|Refresh|Atualizar|Actualizar|Aktualisieren|Aggiorna"></button></div>
+    <div class="row hidden" id="whatRow">
+      <label class="hint" for="fWhat" data-t="À envoyer|To upload|A enviar|A enviar|Zu senden|Da inviare"></label>
+      <select id="fWhat" style="flex:1;min-width:0;width:auto"></select>
+    </div>
     <div class="row hidden" id="qualRow">
       <label class="hint" for="fQual" data-t="Pages à garder|Pages to keep|Páginas a guardar|Páginas que conservar|Zu behaltende Seiten|Pagine da conservare"></label>
       <select id="fQual" style="flex:1;min-width:0;width:auto"></select>

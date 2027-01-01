@@ -9,7 +9,7 @@ const path = require('path');
 const os = require('os');
 const { spawn } = require('child_process');
 const { TeletextStore, layoutPage, drawTeletext, ttChar, CHARSET_NAMES, exportHTML } = require('./teletext.js');
-const { UNKNOWN, parseAntiope, pageList } = require('./antiope.js');
+const { UNKNOWN, parseAntiope, antiopeReal, pageList } = require('./antiope.js');
 
 const isWin = process.platform === 'win32';
 const isLinux = process.platform === 'linux';
@@ -48,7 +48,8 @@ const S = {
   store: new TeletextStore(), page: 0x100, sub: 0, entry: '', reveal: false, userChose: false,
   pages: [], decoding: false, log: [],
   // Antiope : services lus, celui affiché, et si l'écran montre l'Antiope (anti) ou le télétexte
-  services: [], svc: 0, anti: false, antiopeDetected: false, provisional: false, probing: false, lastProbe: 0, antiLive: null, antiWaiting: null,
+  services: [], svc: 0, anti: false, antiopeDetected: false, provisional: false, probing: false, lastProbe: 0, antiLive: null,
+  antiWaiting: null, screenPicked: false,     // extraction Antiope à faire après le télétexte ; écran choisi à la main
 };
 
 // ---------- Journal ----------
@@ -128,10 +129,9 @@ async function probeLive() {
   S.probing = false; S.lastProbe = Date.now();
   if (!hit || !S.capturing || S.captureFile !== vbi || S.antiopeDetected) return;
   S.antiopeDetected = true;
-  say('Signal Antiope reconnu : les premières pages arrivent dans la minute et se complètent peu à peu. Laisse tourner, chaque passage compte.', 'Antiope signal recognised: the first pages will come within a minute and fill in gradually. Keep recording, every repeat helps.', 'Sinal Antiope reconhecido: as primeiras páginas chegam dentro de um minuto e completam-se aos poucos. Deixa gravar, cada passagem conta.', 'Señal Antiope reconocida: las primeras páginas llegan en un minuto y se completan poco a poco. Sigue grabando, cada pasada cuenta.', 'Antiope-Signal erkannt: Die ersten Seiten kommen innerhalb einer Minute und werden nach und nach vollständiger. Weiter aufnehmen, jede Wiederholung hilft.', 'Segnale Antiope riconosciuto: le prime pagine arrivano entro un minuto e si completano poco a poco. Continua a registrare, ogni passaggio conta.');
-  if (S.dec) S.dec.cancel();             // le décodeur de télétexte n'en tirerait que du charabia
-  S.antiLive = startAntiopeLive(vbi);
-  showScreen(true);
+  say('Signal Antiope reconnu, lu en même temps que le télétexte. S\'il porte des pages, elles arrivent dans la minute et se complètent peu à peu. Laisse tourner, chaque passage compte.', 'Antiope signal recognised, read alongside teletext. If it carries pages, they will come within a minute and fill in gradually. Keep recording, every repeat helps.', 'Sinal Antiope reconhecido, lido ao mesmo tempo que o teletexto. Se tiver páginas, chegam dentro de um minuto e completam-se aos poucos. Deixa gravar, cada passagem conta.', 'Señal Antiope reconocida, leída a la vez que el teletexto. Si lleva páginas, llegan en un minuto y se completan poco a poco. Sigue grabando, cada pasada cuenta.', 'Antiope-Signal erkannt, es wird neben dem Videotext gelesen. Falls es Seiten enthält, kommen sie innerhalb einer Minute und werden nach und nach vollständiger. Weiter aufnehmen, jede Wiederholung hilft.', 'Segnale Antiope riconosciuto, letto insieme al teletext. Se contiene pagine, arrivano entro un minuto e si completano poco a poco. Continua a registrare, ogni passaggio conta.');
+  S.antiLive = startAntiopeLive(vbi);    // le télétexte continue : une bande peut porter les deux
+  renderAll();
 }
 
 /** Lecture pendant l'enregistrement (basse priorité) : pages provisoires dans un dossier temporaire, et paquets
@@ -164,6 +164,7 @@ function updateAntiope(found) {
   S.services = found.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
   S.svc = Math.max(0, S.services.findIndex((x) => x.channel === watched));
   S.provisional = true;
+  chooseScreen();
   if (S.anti) antiopePages();
   renderAll();
 }
@@ -185,11 +186,24 @@ function showScreen(anti, svc = S.svc) {
   if (anti) { S.page = 1; S.pages = []; antiopePages(); $('bcast').textContent = ''; } else { S.page = pref('startPage', 0x100); S.pages = []; refreshTeletext(); }
   renderAll();
 }
+/** Choix fait à la main (boutons TELETEXTE et ANTIOPE) : l'app ne change plus d'elle-même. */
+function pickScreen(anti, svc) { S.screenPicked = true; showScreen(anti, svc); }
+/** Affiche l'Antiope d'office si elle a de vraies pages et que le télétexte n'est que du charabia, ou s'il n'y en a pas.
+ *  Pendant l'enregistrement, ne quitte jamais l'Antiope. */
+function chooseScreen() {
+  if (S.screenPicked || (S.userChose && S.capturing)) return;
+  const want = S.services.length > 0 && !S.store.real && (antiopeReal(S.services) || !S.store.packets);
+  if (want !== S.anti && (want || !S.capturing)) showScreen(want);
+}
 function showAntiope(found) {
   const watched = S.provisional && service() ? service().channel : null, page = S.page;
   S.services = found; S.provisional = false; S.antiopeDetected = true;
   const i = found.findIndex((x) => x.channel === watched);
-  showScreen(true, Math.max(0, i));
+  S.svc = Math.max(0, i);
+  const before = S.anti;
+  chooseScreen();
+  if (!S.anti) { renderAll(); return; }       // le télétexte reste affiché, l'Antiope est à un bouton
+  if (before) showScreen(true);
   if (i >= 0 && found[i].pages.has(page)) go(page);
 }
 
@@ -200,10 +214,10 @@ async function extractAntiope(vbi) {
   const running = S.antiLive && S.antiLive.vbi === vbi ? S.antiLive : null;
   if (!running) dropAntiopeLive();
   S.antiLive = null;
-  const job = { progress: 0, antiope: true, finish() {}, cancel() {} };
+  const job = { progress: 0, antiope: true, finish() {} };
   S.dec = job; S.decoding = true; S.antiopeDetected = true;
   if (!running) { S.services = []; S.provisional = false; }
-  if (!S.anti) showScreen(true); else renderAll();
+  if (!S.anti && !S.screenPicked && !S.store.real) showScreen(true); else renderAll();
   say(`Extraction des pages Antiope de ${vbi} : plusieurs minutes.`, `Extracting the Antiope pages from ${vbi}: several minutes.`, `A extrair as páginas Antiope de ${vbi}: vários minutos.`, `Extrayendo las páginas Antiope de ${vbi}: varios minutos.`, `Antiope-Seiten werden aus ${vbi} extrahiert: mehrere Minuten.`, `Estrazione delle pagine Antiope da ${vbi}: diversi minuti.`);
   const known = running ? await running.finish() : null;
   let err = '';
@@ -242,7 +256,7 @@ function renderServices() {
   for (const [x, i] of all.filter(([y]) => y.readable)) {
     const b = document.createElement('button');
     b.className = 'btn svc' + (S.anti && i === S.svc ? ' on' : ''); b.textContent = `${up(x.label)} ${x.pages.size}`;
-    b.onclick = () => showScreen(true, i);
+    b.onclick = () => pickScreen(true, i);
     box.appendChild(b);
   }
   if (others.length) {
@@ -251,13 +265,13 @@ function renderServices() {
     sel.innerHTML = `<option value="">${up(tr('Autres', 'Others', 'Outros', 'Otros', 'Andere', 'Altri'))} ${others.length}</option>`;
     for (const [x, i] of others) { const o = document.createElement('option'); o.value = i; o.textContent = `${x.label} · ${x.pages.size} p.`; sel.appendChild(o); }
     sel.value = S.anti && !service().readable ? String(S.svc) : '';
-    sel.onchange = () => { if (sel.value !== '') showScreen(true, +sel.value); };
+    sel.onchange = () => { if (sel.value !== '') pickScreen(true, +sel.value); };
     box.appendChild(sel);
   }
   if (S.store.packets) {
     const b = document.createElement('button');
     b.className = 'btn tty' + (S.anti ? '' : ' on'); b.textContent = up(tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext', 'Teletext'));
-    b.onclick = () => showScreen(false);
+    b.onclick = () => pickScreen(false);
     box.appendChild(b);
   }
 }
@@ -403,9 +417,11 @@ function captureEnded(code) {
   const secs = (Date.now() - S.captureStart) / 1000;
   S.capturing = false; S.ready = false; S.stopping = false; S.proc = null;
   say(`Capture terminée (${fmtDur(secs)}, ${S.frames} images VBI, code ${code}).`, `Capture finished (${fmtDur(secs)}, ${S.frames} VBI frames, code ${code}).`, `Captura terminada (${fmtDur(secs)}, ${S.frames} imagens VBI, código ${code}).`, `Captura terminada (${fmtDur(secs)}, ${S.frames} imágenes VBI, código ${code}).`, `Aufnahme beendet (${fmtDur(secs)}, ${S.frames} VBI-Bilder, Code ${code}).`, `Cattura terminata (${fmtDur(secs)}, ${S.frames} fotogrammi VBI, codice ${code}).`, code !== 0 && code !== null);
-  if (S.antiopeDetected && S.liveDecode) {
-    if (S.decoding) S.antiWaiting = S.captureFile; else extractAntiope(S.captureFile);
-  } else if (S.dec) S.dec.finish();     // le décodeur termine le fichier, puis version corrigée + HTML
+  const anti = S.antiopeDetected && S.liveDecode;
+  if (S.dec && S.decoding) {
+    if (anti) S.antiWaiting = S.captureFile;
+    S.dec.finish();                     // le décodeur termine le fichier, puis version corrigée + HTML, puis l'Antiope
+  } else if (anti) extractAntiope(S.captureFile);
   $('capName').value = `cassette-${stamp()}`;
   renderAll();
   setTimeout(scanDevices, 1500);
@@ -419,7 +435,7 @@ function startDecoder(vbiPath, live) {
   const base = vbiPath.replace(/\.vbi$/i, '');
   const t42Path = base + '.t42';
   let mode = S.precise ? 'precise' : 'gpu', pos = 0, done = false, total = 0, packetsOut = 0, proc, timer, out;
-  const job = { finish() { done = true; }, cancel() { if (job.cancelled) return; job.cancelled = true; clearInterval(timer); try { proc.stdin.end(); } catch (_) { /* déjà fermé */ } }, t42Path, base, live, vbiPath };
+  const job = { finish() { done = true; }, t42Path, base, live, vbiPath };
   S.dec = job; S.decoding = true;
   const launch = () => {
     pos = 0; packetsOut = 0;
@@ -434,12 +450,6 @@ function startDecoder(vbiPath, live) {
     proc.on('close', (code) => {
       clearInterval(timer);
       out.end();
-      if (job.cancelled) {              // de l'Antiope a été reconnue
-        S.decoding = false;
-        const v = S.antiWaiting; S.antiWaiting = null;
-        if (v) extractAntiope(v); else renderAll();
-        return;
-      }
       if (code !== 0 && mode === 'precise' && packetsOut === 0) {
         const why = err.split('\n').filter(Boolean).slice(-1)[0] || `code ${code}`;
         say(`Décodage précis indisponible (${why}) — ancien décodeur utilisé.`, `Precise decoding unavailable (${why}) — using the previous decoder.`, `Descodificação precisa indisponível (${why}) — a usar o descodificador anterior.`, `Decodificación precisa no disponible (${why}) — se usa el decodificador anterior.`, `Präzise Dekodierung nicht verfügbar (${why}) — bisheriger Decoder wird verwendet.`, `Decodifica precisa non disponibile (${why}) — si usa il decodificatore precedente.`, true);
@@ -451,7 +461,6 @@ function startDecoder(vbiPath, live) {
         mode = 'cpu'; launch(); return;
       }
       if (code !== 0) say(`Décodeur arrêté (code ${code}) : ${err.split('\n').filter(Boolean).slice(-1)[0] || ''}`, null, null, null, null, null, true);
-      S.decoding = false;
       finishExtraction(job, code === 0);
     });
     let busy = false;
@@ -476,8 +485,22 @@ function startDecoder(vbiPath, live) {
   return job;
 }
 
-function finishExtraction(job, ok) {
-  if (!ok) { renderAll(); return; }
+async function finishExtraction(job, ok) {
+  // Antiope : déjà reconnue, ou arrivée trop tard (capture trop courte) pour l'être en direct
+  let paired = S.antiWaiting === job.vbiPath;
+  if (!paired && ok && job.live) paired = await probeAntiope(job.vbiPath, false);
+  S.antiWaiting = null;
+  if (paired) S.antiopeDetected = true; else S.decoding = false;
+  // l'extraction Antiope suit, même si celle du télétexte a échoué ; rien d'autre ne démarre entre les deux
+  const then = () => { if (!paired) return; S.decoding = false; extractAntiope(job.vbiPath); };
+  if (!ok) { renderAll(); then(); return; }
+  if (paired && !S.store.real) {
+    // rien que de l'Antiope : ses paquets lus comme du télétexte ne donnent que du charabia, inutile à archiver
+    fs.rmSync(job.t42Path, { force: true });
+    S.store = new TeletextStore(); S.lastVersion = -1; if (!S.anti) S.pages = [];
+    say('Pas de télétexte lisible à côté de l\'Antiope.', 'No readable teletext alongside Antiope.', 'Sem teletexto legível ao lado do Antiope.', 'No hay teletexto legible junto al Antiope.', 'Kein lesbarer Videotext neben Antiope.', 'Nessun teletext leggibile accanto ad Antiope.');
+    then(); return;
+  }
   const sq = job.base + '-squash.t42', htmlDir = job.base + '-html';
   const steps = [];
   if (S.makeSquash) steps.push(() => runStep(['squash', job.t42Path], sq, tr('Version corrigée…', 'Corrected version…', 'Versão corrigida…', 'Versión corregida…', 'Korrigierte Fassung…', 'Versione corretta…')));
@@ -493,9 +516,8 @@ function finishExtraction(job, ok) {
     mdtNotify({ mdtEvent: 'captures' });
     $('progText').textContent = '';
     renderAll();
-    // Antiope arrivée trop tard, ou capture trop courte, pour être reconnue en direct
-    if (job.live) probeAntiope(job.vbiPath, false).then((hit) => { if (hit && !S.capturing && !S.decoding && S.file === job.vbiPath) extractAntiope(job.vbiPath); });
-  }).catch((e) => { say(`Échec de l'extraction : ${e}`, `Extraction failed: ${e}`, `Falha na extração: ${e}`, `Error en la extracción: ${e}`, `Extraktion fehlgeschlagen: ${e}`, `Estrazione non riuscita: ${e}`, true); $('progText').textContent = ''; renderAll(); });
+    then();
+  }).catch((e) => { say(`Échec de l'extraction : ${e}`, `Extraction failed: ${e}`, `Falha na extração: ${e}`, `Error en la extracción: ${e}`, `Extraktion fehlgeschlagen: ${e}`, `Estrazione non riuscita: ${e}`, true); $('progText').textContent = ''; renderAll(); then(); });
 }
 
 function runStep(args, outFile, label) {
@@ -584,7 +606,7 @@ async function extract() {
   const hit = await probeAntiope(vbi, false);
   S.decoding = false; $('progText').textContent = '';
   if (S.file !== vbi || S.capturing) { renderAll(); return; }
-  if (hit) { extractAntiope(vbi); return; }
+  if (hit) { S.antiopeDetected = true; S.antiWaiting = vbi; }     // le télétexte d'abord, bien plus rapide ; l'Antiope suit
   say(`Extraction : ${S.file}`, `Extracting: ${S.file}`, `Extração: ${S.file}`, `Extracción: ${S.file}`, `Extraktion: ${S.file}`, `Estrazione: ${S.file}`);
   startDecoder(S.file, false);
   renderAll();
@@ -688,7 +710,7 @@ function stopAudio() { if (audio) { audio.ac.close(); audio = null; } }
 // ---------- Télétexte ----------
 function resetTeletext(store) {
   dropAntiopeLive();
-  Object.assign(S, { services: [], svc: 0, anti: false, antiopeDetected: false, provisional: false, antiWaiting: null });
+  Object.assign(S, { services: [], svc: 0, anti: false, antiopeDetected: false, provisional: false, antiWaiting: null, screenPicked: false });
   S.store = store; S.pages = []; S.lastVersion = -1; S.sub = 0; S.entry = ''; S.userChose = false;
   S.page = pref('startPage', 0x100);
 }
@@ -767,14 +789,14 @@ const TABS = [
   { id: 'settings', c: 'var(--red)', t: () => tr('Paramètres', 'Settings', 'Definições', 'Ajustes', 'Einstellungen', 'Impostazioni') },
   { id: 'mdt', c: '#ff9a1a', t: () => 'MDT' },
 ];
-function setTab(id) { S.tab = id; setPref('tab', id); renderTabs(); if (id === 'log') $('tabbody').scrollTop = 1e9; }
+function setTab(id) { S.tab = id; setPref('tab', id); renderTabs(); if (id === 'log') $('tabbody').scrollTop = 1e9; if (id === 'mdt') mdtNotify({ mdtEvent: 'captures' }); }
 function renderTabs() {
   $('tabs').innerHTML = '';
   TABS.forEach((t, i) => {
     const on = t.id === S.tab;
     const el = document.createElement('div');
     el.className = 'tab' + (on ? ' on' : '');
-    el.innerHTML = `<span class="n" style="background:${t.c}">${i + 1}</span><span class="l" style="${on ? `background:${t.c}` : `color:${t.c}`}">${t.id === 'teletext' && S.antiopeDetected ? 'ANTIOPE' : up(t.t())}</span>`;
+    el.innerHTML = `<span class="n" style="background:${t.c}">${i + 1}</span><span class="l" style="${on ? `background:${t.c}` : `color:${t.c}`}">${t.id === 'teletext' && S.anti ? 'ANTIOPE' : up(t.t())}</span>`;
     el.onclick = () => setTab(t.id);
     $('tabs').appendChild(el);
   });
@@ -919,7 +941,11 @@ function renderStatic() {
 }
 function renderAll() {
   renderTabs(); renderSource(); renderRec(); renderFoot(); renderServices(); renderPages(); drawTT();
-  $('ttLbl').textContent = S.anti ? 'ANTIOPE' : up(tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext', 'Teletext'));
+  // les deux signaux sur la même bande : un bouton chacun
+  const both = S.services.length > 0 && S.store.packets > 0, tt = up(tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext', 'Teletext'));
+  $('ttLbl').style.display = both ? 'none' : ''; $('ttPick').style.display = both ? 'flex' : 'none';
+  $('ttLbl').textContent = S.anti ? 'ANTIOPE' : tt;
+  $('pickTT').textContent = tt; $('pickTT').classList.toggle('on', !S.anti); $('pickAnti').classList.toggle('on', S.anti);
   $('outFolder').textContent = S.outFolder || '';
   setCheck('ckLive', S.liveDecode); setCheck('ckPreview', S.preview); setCheck('ckRaw', S.keepRaw);
   setCheck('ckSquash', S.makeSquash); setCheck('ckHTML', S.makeHTML); setCheck('ckPrecise', S.precise);
@@ -945,6 +971,13 @@ function t42Entry(p) {
   const st = fs.statSync(p), sq = p.replace(/\.t42$/i, '-squash.t42');
   return { path: p, name: path.basename(p), size: st.size, mtime: st.mtimeMs, antiope: /\.json$/i.test(p), squash: /\.t42$/i.test(p) && fs.existsSync(sq) ? sq : null };
 }
+/** Télétexte et pages Antiope de la capture ouverte (suivie par le panneau, qui en fait une seule entrée). */
+function mdtCurrent() {
+  if (!S.file) return [];
+  if (/\.json$/i.test(S.file)) return [S.file];
+  const t42 = S.file.replace(/\.vbi$/i, '') + '.t42', json = antiopeFile(antiopeDir(S.file));
+  return [t42, json].filter((f) => fs.existsSync(f) && fs.statSync(f).size > 0);
+}
 const MDT_CALLS = {
   env: () => ({ lang, version: P && P.version }),
   login: (a) => ipcRenderer.invoke('mdt-login', a.url),
@@ -956,8 +989,9 @@ const MDT_CALLS = {
     if (!S.outFolder || !fs.existsSync(S.outFolder)) return [];
     const names = fs.readdirSync(S.outFolder);
     const antiope = names.filter((n) => /-antiope$/.test(n)).map((n) => path.join(n, n + '.json')).filter((n) => fs.existsSync(path.join(S.outFolder, n)));
-    return names.filter((n) => /\.t42$/i.test(n) && !/-squash\.t42$/i.test(n)).concat(antiope)
-      .map((n) => t42Entry(path.join(S.outFolder, n))).sort((a, b) => b.mtime - a.mtime);
+    const cur = mdtCurrent(), all = names.filter((n) => /\.t42$/i.test(n) && !/-squash\.t42$/i.test(n)).concat(antiope).map((n) => path.join(S.outFolder, n));
+    cur.forEach((c) => { if (!all.includes(c)) all.push(c); });
+    return all.map((p) => ({ ...t42Entry(p), current: cur.includes(p) })).sort((a, b) => b.mtime - a.mtime);
   },
   pickT42: async () => {
     const r = await ipcRenderer.invoke('open-dialog', { properties: ['openFile'], defaultPath: S.outFolder, filters: [{ name: 'Télétexte', extensions: ['t42', 'json'] }] });
@@ -982,6 +1016,7 @@ window.addEventListener('message', async (e) => {
   $('capName').value = `cassette-${stamp()}`;
   $('rec').onclick = () => (S.capturing ? stopCapture() : startCapture());
   $('mute').onclick = () => { S.muted = !S.muted; setPref('muted', S.muted); if (audio) audio.gain.gain.value = S.muted ? 0 : 1; renderRec(); };
+  $('pickTT').onclick = () => pickScreen(false); $('pickAnti').onclick = () => pickScreen(true);
   $('pPrev').onclick = () => stepPage(-1); $('pNext').onclick = () => stepPage(1);
   $('sPrev').onclick = () => stepSub(-1); $('sNext').onclick = () => stepSub(1);
   $('reveal').onclick = () => { S.reveal = !S.reveal; drawTT(); };

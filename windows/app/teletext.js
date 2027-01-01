@@ -182,12 +182,25 @@ const SERVICES = [
 ];
 
 /** Reçoit le flux t42 (42 octets par paquet) en continu et reconstitue les pages. */
+/** Ligne faite seulement de lettres et d'espaces, comme dans une vraie page. */
+function cleanText(p, a, b) {
+  let letters = 0, blanks = 0; const seen = new Set();
+  for (let i = a; i < b; i++) {
+    const c = p[i] & 0x7F, l = c | 0x20;
+    if (c <= 0x20) blanks++; else if (l >= 0x61 && l <= 0x7A) letters++;
+    seen.add(c);
+  }
+  return letters >= 22 && letters + blanks >= 37 && seen.size > 10;
+}
+
 class TeletextStore {
   constructor(minSeen = 2) {
     this.minSeen = minSeen; this.subpages = new Map(); this.current = new Map(); this.pending = new Uint8Array(0);
-    this.status = new Votes(); this.dayVotes = new Map(); this.minuteVotes = new Map(); this.version = 0; this.packets = 0;
+    this.status = new Votes(); this.dayVotes = new Map(); this.minuteVotes = new Map(); this.version = 0; this.packets = 0; this.cleanRows = 0;
     this.serial = 0; this.openPages = new Set(); this.serviceVotes = new Map();
   }
+  /** De vraies lignes de texte ont été lues : un signal Antiope décodé comme du télétexte n'en donne aucune. */
+  get real() { return this.cleanRows >= 3; }
   closeSub(sp) { if (!sp.tx.size) return; sp.transmissions++; sp.closeTransmission(++this.serial); this.openPages.delete(sp); }
   /** Range les diffusions encore ouvertes, pour que l'affichage les prenne en compte. */
   flushOpen() { for (const sp of [...this.openPages]) this.closeSub(sp); }
@@ -205,6 +218,7 @@ class TeletextStore {
     this.packets++;
     const mag = (a & 7) === 0 ? 8 : (a & 7);
     const row = (a >> 3) | (b << 1);
+    if (row >= 1 && row <= 23 && this.cleanRows < 3 && cleanText(p, o + 2, o + 42)) this.cleanRows++;
     if (row === 0) {
       this.findService(p.subarray(o + 10, o + 42));
       const h = [];

@@ -1,6 +1,6 @@
 # Point de reprise — 31 décembre 2026
 
-Version publiée : **2.2.0** (Mac, Windows, Linux), le 31 décembre : Antiope et couleurs SECAM. Lire `ANTIOPE.md`.
+Version du code : **2.2.1** : télétexte et Antiope lus ensemble, onglet MDT corrigé (publication : voir `gh release list`). Lire `ANTIOPE.md`.
 La branche `antiope` est réunie à `main`. Les releases 2.1.1 à 2.1.3 ont été retirées de GitHub, leurs étiquettes restent.
 Bouton « Grabar » : validé le 30 décembre sous Windows avec un vrai VGB100 (deux captures de suite).
 Les fichiers de la 2.1.2 ont été remplacés le 25 décembre au soir, sans changer de numéro : la nouvelle version se
@@ -39,7 +39,7 @@ probable sur la ligne entière (Viterbi, parité et Hamming), avec une réponse 
 - Lignes de mire écartées par l'absence de salve de synchronisation (`has_runin`).
 
 ## À faire
-0. **Retours des testeurs sur la 2.2.0** (Windows, USB-Live 2).
+0. **2.2.1** : essayer le double décodage avec un vrai boîtier sous Windows (fait seulement avec un faux boîtier, interface lancée sur Mac) ; retours des testeurs (Windows, USB-Live 2).
 1. Antiope : trier aussi les pages provisoires affichées pendant l'enregistrement ; réduire les lettres fausses.
 2. Linux : essayer la 2.2.0 avec un vrai boîtier (interface et extraction Antiope vues dans la VM seulement).
 3. Proposé, pas décidé : ajouter RTBF et TV1 (`tt-TV1`) aux services reconnus.
@@ -55,5 +55,5 @@ probable sur la ligne entière (Viterbi, parité et Hamming), avec une réponse 
 - Pour les construire ensemble : une copie du dépôt et un `TMPDIR` chacune, avec `windows/app/node_modules` copié et des liens
   vers `tt-venv`, `windows/deps` et `linux/deps`.
 - Numéro de version : `app/build.sh`, `windows/app/package.json` et `package-lock.json`, `README.md`.
-- Fichiers de la 2.2.0 : `~/vm/TXT-DIRECT-2.2.0/` sur le Mac Mini.
+- Fichiers de chaque version : `~/vm/TXT-DIRECT-<version>/` sur le Mac Mini.
 - Par SSH, `gh` n'a pas pu s'identifier sur le Mac Mini : vérifier `gh auth status` dans son Terminal avant de publier.

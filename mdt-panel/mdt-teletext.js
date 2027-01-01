@@ -489,7 +489,7 @@ function parseT42(files) {
  *  Les clés viennent des contributeurs et sont insérées dans le HTML : toute autre forme est ignorée. */
 function pageKeys(pages) {
   const ok = Object.keys(pages || {}).filter((k) => /^([1-8][0-9A-F]{2}|[0-9A-F]{3}-([0-9A-F]{3}|XXX))$/.test(k));
-  const rank = (k) => (k.length === 3 ? parseInt(k, 16) : parseInt(k.slice(0, 3), 16) * 0x2000 + (k.endsWith('XXX') ? 0x1FFF : parseInt(k.slice(4), 16)));
+  const rank = (k) => (k.length === 3 ? parseInt(k, 16) : (parseInt(k.slice(0, 3), 16) + 1) * 0x2000 + (k.endsWith('XXX') ? 0x1FFF : parseInt(k.slice(4), 16)));
   return ok.sort((a, b) => rank(a) - rank(b));
 }
 
@@ -567,10 +567,24 @@ function parseAntiope(json, maxLost = Infinity) {
     fromFull: true, date: antiopeDate(texts), time: '' };
 }
 
-/** Fichiers choisis par l'utilisateur ([{ name, buffer }]) : Antiope si l'un d'eux est un .json, sinon .t42. */
+/** Norme d'un ensemble de pages, d'après leurs clés : 'teletext', 'antiope' ou 'teletext+antiope' (les deux à la fois). */
+function normeOf(pages) {
+  const keys = pageKeys(pages), a = keys.some(isAntiope), t = keys.some((k) => !isAntiope(k));
+  return a && t ? 'teletext+antiope' : a ? 'antiope' : 'teletext';
+}
+
+/** Fichiers choisis par l'utilisateur ([{ name, buffer }]) : .t42 (télétexte), .json (Antiope) ou les deux, réunis dans
+ *  la même capture (les numéros « 100 » et « 007-002 » ne se mélangent pas). `norme` dit ce qui a vraiment donné des pages. */
 function parseFiles(files, maxLost) {
-  const json = files.find((f) => /\.json$/i.test(f.name));
-  return json ? parseAntiope(JSON.parse(new TextDecoder().decode(json.buffer)), maxLost) : parseT42(files);
+  const json = files.find((f) => /\.json$/i.test(f.name)), t42 = files.filter((f) => /\.t42$/i.test(f.name));
+  const a = json ? parseAntiope(JSON.parse(new TextDecoder().decode(json.buffer)), maxLost) : null;
+  const t = t42.length || !json ? parseT42(t42.length ? t42 : files) : null;
+  const one = !t || (a && a.nPages && !t.nPages) ? a : !a || !a.nPages ? t : null;
+  if (one) return { ...one, norme: one === a ? 'antiope' : 'teletext', skipped: a ? a.skipped : 0 };
+  // date, heure et nom du service : ceux du télétexte d'abord, plus fiables ; l'Antiope complète
+  return { ...t, antiope: true, norme: 'teletext+antiope', pages: { ...t.pages, ...a.pages }, nPages: t.nPages + a.nPages, nSubs: t.nSubs + a.nSubs,
+    skipped: a.skipped, services: a.services, service: [t.service || t.header, a.service].filter(Boolean).join(' · '),
+    date: t.date || a.date, parts: { teletext: t.nPages, antiope: a.nPages } };
 }
 
 /** Grille affichable d'une sous-page enregistrée (avec « P100 » dans les 8 premières colonnes). */
@@ -666,6 +680,6 @@ async function deletePages(id) {
   return storeCall('DELETE', id);
 }
 
-window.MDT_TT = { parseT42, parseAntiope, parseFiles, isAntiope, pageKeys, gridOf, textOf, drawTeletext, CHARSET_NAMES, hex,
+window.MDT_TT = { parseT42, parseAntiope, parseFiles, normeOf, isAntiope, pageKeys, gridOf, textOf, drawTeletext, CHARSET_NAMES, hex,
   apercuOf, savePages, loadPages, deletePages, gzipJSON, gunzipJSON };
 })();

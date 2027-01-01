@@ -65,7 +65,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>TXTDirect</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>2.2.0</string>
+  <key>CFBundleShortVersionString</key><string>2.2.1</string>
   <key>CFBundleVersion</key><string>2</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -73,6 +73,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --sign - "$APP" 2>&1 | grep -v "replacing existing signature" || true
+[[ "$1" == --no-install ]] && { echo "Construit : app/$APP (pas installé)"; exit 0; }
 mkdir -p ~/Applications
 rm -rf ~/Applications/"Capture Télétexte.app" ~/Applications/"TXT-DIRECT.app"
 cp -R "$APP" ~/Applications/

@@ -4,7 +4,7 @@ Application de **capture du télétexte et de l'Antiope** (Mac, Windows, Linux ;
 avec le boîtier USB **August VGB100**. Elle enregistre les lignes VBI, décode le télétexte en direct sur la
 puce graphique du Mac et l'affiche comme sur un téléviseur, avec un aperçu vidéo et son en temps réel.
 
-- **Version actuelle** : 2.2.0 ([télécharger](https://github.com/valentindias/txt-direct/releases/latest))
+- **Version actuelle** : 2.2.1 ([télécharger](https://github.com/valentindias/txt-direct/releases/latest))
 - **Application** : `~/Applications/TXT-DIRECT.app` (≈ 165 Mo, autonome)
 - **Sources** : `~/vm/vgb100/` (ce dossier)
 - **Captures** : `~/Movies/Teletexte/` par défaut
@@ -34,7 +34,7 @@ puce graphique du Mac et l'affiche comme sur un téléviseur, avec un aperçu vi
 
 - **1 Source** : choix du boîtier (liste prévue pour en accueillir d'autres) et de l'entrée (Composite / S-Vidéo), état PRÊT / ABSENT / BLOQUÉ ; norme AUTO / PAL / SECAM ; couleur de l'image (saturation, équilibre bleu / rouge, teinte).
 - **2 Capture** : nom, dossier, durée (jusqu'à l'arrêt ou fixe), décodage en direct, **arrêt automatique** sans télétexte depuis N minutes (fin de cassette), aperçu vidéo et son.
-- **3 Télétexte** : fichier .vbi, Ouvrir / Extraire / Annuler, Finder / Web, **index des pages** (chiffre jaune = nombre de sous-pages). L'onglet devient **ANTIOPE** quand la cassette en porte : un bouton par service (programmes, météo, route), et ouverture d'un `…-antiope.json` sans le `.vbi`. Voir `ANTIOPE.md`.
+- **3 Télétexte** : fichier .vbi, Ouvrir / Extraire / Annuler, Finder / Web, **index des pages** (chiffre jaune = nombre de sous-pages). Si la cassette porte aussi de l'Antiope, boutons TELETEXTE et ANTIOPE au-dessus de l'écran ; l'onglet devient **ANTIOPE** quand elle est affichée : un bouton par service (programmes, météo, route), et ouverture d'un `…-antiope.json` sans le `.vbi`. Voir `ANTIOPE.md`.
 - **4 Journal** : historique, traduit dans la langue choisie (même les messages déjà affichés).
 - **5 Paramètres** : langue (FR / EN / PT / ES / DE / IT), fichiers produits, page de départ, accents par défaut, défilement des sous-pages, sorties NDI (« TXT-DIRECT Video » 720×576 25 i/s + son, « TXT-DIRECT Teletext » 1440×1080, fond transparent possible).
 - **6 MDT** : envoi des captures à la Machine du Temps, après connexion avec un compte contributeur.
@@ -195,6 +195,7 @@ bRequest, wValue, wIndex, wLength, délai µs, longueur des données) suivis des
 | 2.1.2 | Décodeur : lignes télétexte rejetées à tort quand la synchro commence au tout premier échantillon (marge `line_pad`) |
 | 2.1.3 | Italien (6ᵉ langue) ; Windows et Linux : le bouton de capture redevient disponible après une capture ; onglet MDT : liste des captures corrigée |
 | 2.2.0 | **Antiope** : détection, pages pendant l'enregistrement, extraction, envoi à MDT ; couleurs SECAM de l'aperçu corrigées ; norme et service affichés à gauche de l'heure |
+| 2.2.1 | **Télétexte et Antiope lus en même temps** quand la bande porte les deux ; fausse bascule en Antiope corrigée ; onglet MDT : suit la capture ouverte, envoie les deux sur une seule fiche |
 
 ## Boîtiers pris en charge
 

@@ -46,6 +46,8 @@ function parseAntiope(text) {
   }
   return out.sort((a, b) => b.count - a.count || (a.channel < b.channel ? -1 : 1));
 }
+/** De vraies pages : au moins trois numéros différents avec du texte sur une même voie (ni mire, ni identification du réseau). */
+const antiopeReal = (services) => services.some((s) => [...s.pages].filter(([n, v]) => n !== UNKNOWN && v.some((x) => visible(x.grid) >= 40)).length >= 3);
 const pageList = (service) => [...service.pages.keys()].sort((a, b) => a - b).map((page) => ({ page, subs: service.pages.get(page).map((_, i) => i) }));
 
-module.exports = { UNKNOWN, parseAntiope, pageList };
+module.exports = { UNKNOWN, parseAntiope, antiopeReal, pageList };

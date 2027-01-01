@@ -127,8 +127,19 @@ final class MDTPanel: NSObject, WKScriptMessageHandlerWithReply {
         let t42 = files.filter { $0.pathExtension.lowercased() == "t42" && !$0.lastPathComponent.lowercased().hasSuffix("-squash.t42") }
         let antiope = files.filter { $0.lastPathComponent.hasSuffix("-antiope") }.map(antiopeFile)
             .filter { FileManager.default.fileExists(atPath: $0.path) }
-        return (t42 + antiope)
-            .map(entry).sorted { ($0["mtime"] as? Double ?? 0) > ($1["mtime"] as? Double ?? 0) }
+        // la capture ouverte dans l'app, même si elle est dans un autre dossier
+        let current = currentFiles()
+        var all = t42 + antiope
+        all += current.filter { c in !all.contains { $0.path == c.path } }
+        return all
+            .map { u in var e = entry(u); e["current"] = current.contains { $0.path == u.path }; return e }.sorted { ($0["mtime"] as? Double ?? 0) > ($1["mtime"] as? Double ?? 0) }
+    }
+    /// Télétexte et pages Antiope de la capture ouverte (la page en fait une seule entrée).
+    private func currentFiles() -> [URL] {
+        guard let m = model, let v = m.selectedVBI else { return [] }
+        if m.pagesOnly { return [v] }
+        let t42 = m.paths(for: v).t42, json = antiopeFile(m.antiopeFolder(v))
+        return (fileSize(t42) > 0 ? [t42] : []) + (FileManager.default.fileExists(atPath: json.path) ? [json] : [])
     }
     private func pickT42() -> Any? {
         let p = NSOpenPanel()

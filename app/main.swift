@@ -537,13 +537,15 @@ final class AppModel: ObservableObject {
     @Published var antiope: [AntiopeService] = []
     @Published var antiopeDetected = false
     @Published var showAntiope = false { didSet { if showAntiope != oldValue { screenChanged() } } }
-    @Published var antiopeService = 0 { didSet { if antiopeService != oldValue { screenChanged() } } }
+    @Published var antiopeService = 0 { didSet { if antiopeService != oldValue && showAntiope { screenChanged() } } }
     private var antiopeJob: AntiopeJob?
     private var probing = false
     private var antiopeLive: AntiopeLive?
     /// Pages affichées avant la fin de l'extraction : elles se complètent encore.
     @Published var antiopeProvisional = false
     private var lastProbe = Date.distantPast
+    /// Télétexte ou Antiope choisi à la main : l'app ne change plus d'elle-même.
+    private var screenPicked = false
     private var ttTimer: Timer?
     private var keyMonitor: Any?
 
@@ -766,6 +768,7 @@ final class AppModel: ObservableObject {
         selectedVBI = url
         dropAntiopeLive()
         antiope = []; antiopeDetected = false; showAntiope = false; antiopeProvisional = false; lastProbe = .distantPast
+        screenPicked = false
         if autoDecode { startDecoder(for: url, live: true) }
     }
 
@@ -921,24 +924,40 @@ final class AppModel: ObservableObject {
             return
         }
         selectedVBI = url
-        if liveDecoding, !antiopeDetected, let job {
+        if antiopeDetected && autoDecode { antiopeWaiting = url }     // après la fin du télétexte
+        if liveDecoding, let job {
             job.capturing = false
             decodePhase = tr("Décodage des dernières images capturées…", "Decoding the last captured frames…", "A descodificar as últimas imagens capturadas…", "Decodificando las últimas imágenes capturadas…", "Die letzten aufgenommenen Bilder werden dekodiert…", "Decodifica degli ultimi fotogrammi catturati…")
             decodeSamples = []
         } else if antiopeDetected && autoDecode {
-            if let job { job.cancel(); antiopeWaiting = url } else { extractAntiope(url) }
+            if job == nil { antiopeWaiting = nil; extractAntiope(url) }
         } else { dropAntiopeLive() }
     }
 
     // MARK: Antiope
 
-    /// Enregistrement arrêté avant la fin du décodeur de télétexte : l'extraction Antiope attend qu'il ait fini.
+    /// Les deux signaux peuvent partager la bande, sur des lignes différentes : l'extraction Antiope suit celle du télétexte.
     private var antiopeWaiting: URL?
 
     var currentAntiope: AntiopeService? { antiope.indices.contains(antiopeService) ? antiope[antiopeService] : antiope.first }
     var currentAntiopePage: AntiopePage? {
         guard showAntiope, let v = currentAntiope?.pages[ttPage] else { return nil }
         return v[min(ttSubIndex, v.count - 1)]
+    }
+
+    /// Choix fait à la main (boutons TELETEXTE et ANTIOPE).
+    func pickScreen(antiope on: Bool, service: Int? = nil) {
+        screenPicked = true
+        showAntiope = on
+        if let service { antiopeService = service }
+    }
+
+    /// Affiche l'Antiope d'office si elle a de vraies pages et que le télétexte n'est que du charabia, ou s'il n'y en a pas.
+    /// Pendant l'enregistrement, ne quitte jamais l'Antiope.
+    private func chooseScreen() {
+        guard !screenPicked, !(ttUserChose && isCapturing) else { return }
+        let want = !antiope.isEmpty && !store.real && (antiopeReal(antiope) || store.packets == 0)
+        if want != showAntiope && (want || !isCapturing) { showAntiope = want }
     }
 
     func screenChanged() {
@@ -975,6 +994,7 @@ final class AppModel: ObservableObject {
         antiope = list
         let i = list.firstIndex { $0.channel == watched } ?? 0
         if i != antiopeService { antiopeService = i }
+        chooseScreen()
         guard showAntiope else { return }
         refreshTeletext(force: true)
         if let n = currentAntiope?.pages[ttPage]?.count {
@@ -1001,11 +1021,8 @@ final class AppModel: ObservableObject {
                 self.lastPacketDate = Date()        // l'arrêt automatique attend aussi la fin de l'Antiope
                 guard self.isCapturing, !self.antiopeDetected else { return }
                 self.antiopeDetected = true
-                self.showAntiope = true
-                self.startAntiopeLive(url)
-                self.say(tr("Signal Antiope reconnu : les premières pages arrivent dans la minute et se complètent peu à peu. Laisse tourner, chaque passage compte.", "Antiope signal recognised: the first pages will come within a minute and fill in gradually. Keep recording, every repeat helps.", "Sinal Antiope reconhecido: as primeiras páginas chegam dentro de um minuto e completam-se aos poucos. Deixa gravar, cada passagem conta.", "Señal Antiope reconocida: las primeras páginas llegan en un minuto y se completan poco a poco. Sigue grabando, cada pasada cuenta.", "Antiope-Signal erkannt: Die ersten Seiten kommen innerhalb einer Minute und werden nach und nach vollständiger. Weiter aufnehmen, jede Wiederholung hilft.", "Segnale Antiope riconosciuto: le prime pagine arrivano entro un minuto e si completano poco a poco. Continua a registrare, ogni passaggio conta."))
-                // le décodeur de télétexte n'en tirerait que du charabia
-                if self.liveDecoding { self.job?.cancel() }
+                self.startAntiopeLive(url)          // le télétexte continue : une bande peut porter les deux
+                self.say(tr("Signal Antiope reconnu, lu en même temps que le télétexte. S'il porte des pages, elles arrivent dans la minute et se complètent peu à peu. Laisse tourner, chaque passage compte.", "Antiope signal recognised, read alongside teletext. If it carries pages, they will come within a minute and fill in gradually. Keep recording, every repeat helps.", "Sinal Antiope reconhecido, lido ao mesmo tempo que o teletexto. Se tiver páginas, chegam dentro de um minuto e completam-se aos poucos. Deixa gravar, cada passagem conta.", "Señal Antiope reconocida, leída a la vez que el teletexto. Si lleva páginas, llegan en un minuto y se completan poco a poco. Sigue grabando, cada pasada cuenta.", "Antiope-Signal erkannt, es wird neben dem Videotext gelesen. Falls es Seiten enthält, kommen sie innerhalb einer Minute und werden nach und nach vollständiger. Weiter aufnehmen, jede Wiederholung hilft.", "Segnale Antiope riconosciuto, letto insieme al teletext. Se contiene pagine, arrivano entro un minuto e si completano poco a poco. Continua a registrare, ogni passaggio conta."))
             }
         }
     }
@@ -1023,7 +1040,7 @@ final class AppModel: ObservableObject {
         antiopeLive = nil
         antiopeDetected = true
         if live == nil { antiope = []; antiopeProvisional = false }
-        showAntiope = true
+        if !screenPicked && !store.real { showAntiope = true }
         refreshTeletext(force: true)
         decodeProgress = 0; decodeETA = ""
         decodePhase = tr("Antiope : lecture du signal…", "Antiope: reading the signal…", "Antiope: leitura do sinal…", "Antiope: lectura de la señal…", "Antiope: Signal wird gelesen…", "Antiope: lettura del segnale…")
@@ -1062,16 +1079,18 @@ final class AppModel: ObservableObject {
         showAntiopePages(found, source: source)
         guard let channel, let i = found.firstIndex(where: { $0.channel == channel }) else { return }
         if i != antiopeService { antiopeService = i }
-        if found[i].pages[page] != nil { ttPage = page; ttVersion &+= 1 }
+        if showAntiope, found[i].pages[page] != nil { ttPage = page; ttVersion &+= 1 }
     }
 
     func showAntiopePages(_ services: [AntiopeService], source: String) {
         antiope = services
         antiopeProvisional = false
         antiopeService = 0
+        let before = showAntiope
+        chooseScreen()
+        guard showAntiope else { return }       // le télétexte reste affiché, l'Antiope est à un bouton
         ttSource = source
-        showAntiope = !services.isEmpty || antiopeDetected
-        screenChanged()
+        if before { screenChanged() }
     }
 
     // MARK: Extraction du télétexte
@@ -1145,7 +1164,7 @@ final class AppModel: ObservableObject {
 
     /// Affiche dans l'app le télétexte déjà extrait d'un fichier .vbi (paquets bruts .t42).
     func loadResults(for vbi: URL) {
-        antiopeDetected = false; antiope = []; showAntiope = false; antiopeProvisional = false
+        antiopeDetected = false; antiope = []; showAntiope = false; antiopeProvisional = false; screenPicked = false
         let folder = antiopeFolder(vbi)
         if FileManager.default.fileExists(atPath: antiopeFile(folder).path) {
             Task.detached {
@@ -1174,12 +1193,13 @@ final class AppModel: ObservableObject {
                 try? h.close()
             }
             await MainActor.run {
-                if self.selectedVBI == vbi && !self.isDecoding { self.setStore(s, source: vbi.lastPathComponent) }
+                if self.selectedVBI == vbi && !self.isDecoding { self.setStore(s, source: vbi.lastPathComponent); self.chooseScreen() }
             }
         }
     }
 
     func cancelDecode() {
+        antiopeWaiting = nil
         job?.cancel(); antiopeJob?.cancel(); probing = false
         say(tr("Extraction annulée.", "Extraction cancelled.", "Extração cancelada.", "Extracción cancelada.", "Extraktion abgebrochen.", "Estrazione annullata."), error: true)
     }
@@ -1199,7 +1219,14 @@ final class AppModel: ObservableObject {
                 guard self.selectedVBI == vbi, !self.isCapturing else { return }
                 if hit {
                     self.say(tr("Signal Antiope reconnu dans \(vbi.lastPathComponent).", "Antiope signal recognised in \(vbi.lastPathComponent).", "Sinal Antiope reconhecido em \(vbi.lastPathComponent).", "Señal Antiope reconocida en \(vbi.lastPathComponent).", "Antiope-Signal in \(vbi.lastPathComponent) erkannt.", "Segnale Antiope riconosciuto in \(vbi.lastPathComponent)."))
-                    self.extractAntiope(vbi)
+                    // le télétexte d'abord, bien plus rapide ; l'Antiope suit (decodeFinished)
+                    self.screenPicked = false
+                    self.antiopeDetected = true
+                    self.antiope = []; self.antiopeProvisional = false
+                    self.showAntiope = false
+                    self.antiopeWaiting = vbi
+                    self.startDecoder(for: vbi, live: false)
+                    if !self.isDecoding { self.antiopeWaiting = nil; self.extractAntiope(vbi) }   // décodeur de télétexte absent
                 } else {
                     self.decodeTeletext()
                 }
@@ -1209,6 +1236,7 @@ final class AppModel: ObservableObject {
 
     func decodeTeletext() {
         guard let vbi = selectedVBI, !pagesOnly else { return }
+        screenPicked = true
         showAntiope = false
         startDecoder(for: vbi, live: false)
     }
@@ -1262,6 +1290,21 @@ final class AppModel: ObservableObject {
                 await MainActor.run { self.decodeFinished(tr("Échec du décodage : \(err)", "Decoding failed: \(err)", "Falha na descodificação: \(err)", "Error de decodificación: \(err)", "Dekodierung fehlgeschlagen: \(err)", "Decodifica non riuscita: \(err)"), error: true) }
                 return
             }
+            // Antiope : déjà reconnue, ou arrivée trop tard (capture trop courte) pour l'être en direct
+            var paired = await MainActor.run { self.antiopeWaiting == vbi }
+            if !paired && live && probeAntiope(vbi, last: false) {
+                paired = true
+                await MainActor.run { self.antiopeDetected = true; self.antiopeWaiting = vbi }
+            }
+            if paired && !store.real {
+                // rien que de l'Antiope : ses paquets lus comme du télétexte ne donnent que du charabia, inutile à archiver
+                try? FileManager.default.removeItem(at: p.t42)
+                await MainActor.run {
+                    self.setStore(TeletextStore(minSeen: 2), source: vbi.lastPathComponent)
+                    self.decodeFinished(tr("Pas de télétexte lisible à côté de l'Antiope.", "No readable teletext alongside Antiope.", "Sem teletexto legível ao lado do Antiope.", "No hay teletexto legible junto al Antiope.", "Kein lesbarer Videotext neben Antiope.", "Nessun teletext leggibile accanto ad Antiope."))
+                }
+                return
+            }
             let n = fileSize(p.t42) / 42
             let took = Date().timeIntervalSince(started)
             await MainActor.run {
@@ -1287,16 +1330,13 @@ final class AppModel: ObservableObject {
             if !wantSquash { try? FileManager.default.removeItem(at: p.squash) }
             // le .t42 brut n'est supprimé que s'il reste une version corrigée pour rouvrir le fichier
             if !keepRaw && wantSquash && fileSize(p.squash) > 0 { try? FileManager.default.removeItem(at: p.t42) }
-            // Antiope arrivée trop tard, ou capture trop courte, pour être reconnue en direct
-            let late = live && probeAntiope(vbi, last: false)
-            if late { await MainActor.run { self.antiopeWaiting = vbi } }
             // .vbi supprimé après extraction réussie, seulement pour une capture faite dans l'app (jamais s'il porte de l'Antiope)
-            if !keepV && live && n > 0 && !late {
+            if !keepV && live && n > 0 && !paired {
                 try? FileManager.default.removeItem(at: vbi)
                 await MainActor.run { self.say(tr("Fichier .vbi supprimé après extraction (réglage).", ".vbi file deleted after extraction (setting).", "Ficheiro .vbi apagado após a extração (definição).", "Archivo .vbi eliminado tras la extracción (ajuste).", ".vbi-Datei nach der Extraktion gelöscht (Einstellung).", "File .vbi eliminato dopo l'estrazione (impostazione).")) }
             }
             await MainActor.run {
-                self.decodeFinished(tr("Télétexte extrait : \(self.ttPages.count) pages.", "Teletext extracted: \(self.ttPages.count) pages.", "Teletexto extraído: \(self.ttPages.count) páginas.", "Teletexto extraído: \(self.ttPages.count) páginas.", "Videotext extrahiert: \(self.ttPages.count) Seiten.", "Teletext estratto: \(self.ttPages.count) pagine."))
+                self.decodeFinished(tr("Télétexte extrait : \(store.pageList().count) pages.", "Teletext extracted: \(store.pageList().count) pages.", "Teletexto extraído: \(store.pageList().count) páginas.", "Teletexto extraído: \(store.pageList().count) páginas.", "Videotext extrahiert: \(store.pageList().count) Seiten.", "Teletext estratto: \(store.pageList().count) pagine."))
             }
         }
     }

@@ -84,11 +84,12 @@ select { background: var(--panel); color: var(--white); border: 0; padding: 4px 
 #pages .btn { background: var(--panel); color: var(--cyan); font-size: 15px; }
 #pages .btn.on { background: var(--yellow); color: #000; }
 #services { display: none; flex-wrap: wrap; gap: 6px; align-items: center; }
-#services .svc, #services select { background: var(--panel); color: var(--magenta); font-size: 13px; }
-#services .svc.on, #services select.on { background: var(--magenta); color: #000; }
+.ttpick { gap: 6px; }
+#services .svc, .ttpick .svc, #services select { background: var(--panel); color: var(--magenta); font-size: 13px; }
+#services .svc.on, .ttpick .svc.on, #services select.on { background: var(--magenta); color: #000; }
 #services select { color: var(--dim); }
-#services .tty { background: var(--panel); color: var(--yellow); font-size: 13px; }
-#services .tty.on { background: var(--yellow); color: #000; }
+#services .tty, .ttpick .tty { background: var(--panel); color: var(--yellow); font-size: 13px; }
+#services .tty.on, .ttpick .tty.on { background: var(--yellow); color: #000; }
 #log { font-size: 12px; line-height: 1.55; user-select: text; white-space: pre-wrap; }
 #log .t { color: var(--cyan); margin-right: 8px; }
 #log .e { color: var(--red); }
@@ -110,7 +111,7 @@ select { background: var(--panel); color: var(--white); border: 0; padding: 4px 
       <div class="vbirow"><span class="chip" style="background:var(--magenta);color:#000">VBI</span><canvas id="vbi" width="1440" height="36"></canvas></div>
     </div>
     <div class="scr">
-      <div class="row"><span class="lbl" id="ttLbl" style="background:var(--yellow);color:#000"></span><span id="bcast"></span></div>
+      <div class="row"><span class="lbl" id="ttLbl" style="background:var(--yellow);color:#000"></span><span id="ttPick" class="ttpick" style="display:none"><button class="btn tty" id="pickTT"></button><button class="btn svc" id="pickAnti">ANTIOPE</button></span><span id="bcast"></span></div>
       <div class="screen"><canvas id="tt" width="960" height="720"></canvas><div class="ph" id="ttph"><div class="s c-cyan" style="font-size:15px"></div></div></div>
       <div class="fast">
         <button class="btn red" id="pPrev">◀ P−</button><button class="btn green" id="pNext">P+ ▶</button>

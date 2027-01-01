@@ -4,7 +4,8 @@
 //   1. métadonnées dans Firebase (teletext/{id}) — les règles de MDT vérifient les droits ;
 //   2. pages compressées vers le site (api/teletext.php, base MySQL OVH) ; en cas d'échec la fiche est retirée ;
 //   3. une ligne dans le journal d'activité.
-// Captures acceptées : .t42 (télétexte) et <capture>-antiope/<capture>-antiope.json (pages Antiope).
+// Captures acceptées : .t42 (télétexte) et <capture>-antiope/<capture>-antiope.json (pages Antiope). Quand une bande
+// porte les deux, elles forment une seule entrée, envoyée par défaut sur une seule fiche (norme « teletext+antiope », MDT 0.14).
 // Les pages sont lues avec le lecteur de MDT lui-même (mdt-teletext.js) : résultat identique à un import manuel.
 //
 // Connexion : le logiciel ouvre connect-txt.html dans le navigateur ; après accord, il reçoit la clé de
@@ -58,7 +59,7 @@ function setLang(i) {
   });
   $('aSearch').placeholder = tr('Chercher une archive (numéro, chaîne, date…)', 'Search an archive (number, channel, date…)',
     'Procurar um arquivo (número, canal, data…)', 'Buscar un archivo (número, cadena, fecha…)', 'Archiv suchen (Nummer, Sender, Datum…)', 'Cerca un archivio (numero, canale, data…)');
-  renderQuality(); renderAccount(); renderCaptureList(); renderCapture(); renderArchives(); renderSend();
+  renderQuality(); renderWhat(); renderAccount(); renderCaptureList(); renderCapture(); renderArchives(); renderSend();
 }
 window.mdtSetLang = setLang;
 window.mdtRefresh = () => loadCaptures();
@@ -92,7 +93,7 @@ async function http(method, url, headers, body) {
 const S = {
   rt: null, idToken: null, exp: 0, user: null, role: null, contrib: null,
   captures: [], cap: null, parsed: null, files: [], etat: '', archive: '', q: '',
-  archives: null, channels: [], sending: false, sent: null, error: '', acctError: '', loginBusy: false,
+  archives: null, channels: [], sending: false, sent: null, followed: '', touched: false, what: 'both', whatPicked: false, kinds: null, load: 0, error: '', acctError: '', loginBusy: false,
 };
 
 function jwtPayload(t) {
@@ -236,60 +237,133 @@ function guessChannel(p) {
 }
 
 // ---------- Captures locales ----------
+/** Nom commun au .t42 et au .json d'une même bande. */
+const baseOf = (p) => p.replace(/(-antiope[\\/][^\\/]*-antiope\.json|\.t42)$/i, '');
+/** Une entrée par bande : son .t42 et ses pages Antiope réunis ({ key, t42, json, squash, name, mtime, size, current }). */
+function groupCaptures(list) {
+  const by = new Map();
+  for (const e of list) {
+    const key = baseOf(e.path), g = by.get(key) || { key, t42: null, json: null, squash: null, name: '', mtime: 0, size: 0, current: false };
+    if (e.antiope) g.json = e.path; else { g.t42 = e.path; g.squash = e.squash || null; }
+    if (!g.name || !e.antiope) g.name = e.name;
+    g.mtime = Math.max(g.mtime, e.mtime); g.size += e.size; g.current = g.current || !!e.current;
+    by.set(key, g);
+  }
+  return [...by.values()].sort((a, b) => b.mtime - a.mtime);
+}
+
+/** Le panneau suit la capture ouverte dans l'app (`current`) : il change quand elle change, et seulement là, pour ne pas
+    défaire un choix fait ici dans la liste. Un fichier réécrit entre-temps (nouvelle extraction) est relu, saisie gardée. */
 async function loadCaptures() {
-  const known = new Set(S.captures.map((c) => c.path));
-  try { S.captures = await bridge('listT42') || []; } catch (e) { S.captures = []; }
-  const keep = S.cap && S.captures.find((c) => c.path === S.cap.path);
+  const load = ++S.load;
+  let list;
+  try { list = groupCaptures(await bridge('listT42') || []); } catch (e) { list = []; }
+  if (load !== S.load) return;          // une demande plus récente est en route
+  S.captures = list;
   renderCaptureList();
-  if (S.sending) return;
-  // Pages Antiope qui viennent d'être extraites de la capture choisie : elles remplacent sa lecture en télétexte
-  // (illisible). Une nouvelle extraction du même fichier est relue.
-  const base = (p) => p.replace(/(-antiope[\\/][^\\/]*-antiope\.json|\.t42)$/i, '');
-  const fresh = S.cap && S.captures.find((c) => c.antiope && base(c.path) === base(S.cap.path));
-  if (fresh && (S.cap.antiope ? fresh.mtime !== S.cap.mtime : !known.has(fresh.path))) return selectCapture(fresh);
-  if (keep) return;
-  if (S.cap && !S.captures.length) return;
-  if (S.captures.length) selectCapture(S.captures[0]);
+  if (S.sending) return;                // suivi au prochain passage
+  const now = list.find((c) => c.current);
+  if (now && now.key !== S.followed) {
+    S.followed = now.key;
+    if (!(S.cap && S.cap.key === now.key)) return selectCapture(now);
+  }
+  const keep = S.cap && list.find((c) => c.key === S.cap.key);
+  if (keep) {
+    if (keep.mtime !== S.cap.mtime || keep.size !== S.cap.size || keep.squash !== S.cap.squash || keep.t42 !== S.cap.t42 || keep.json !== S.cap.json) return selectCapture(keep, S.touched);
+    return;
+  }
+  if (S.cap && !list.length) return;
+  if (list.length && !S.cap) selectCapture(now || list[0]);
 }
 
 function renderCaptureList() {
   const sel = $('capSel');
   const list = S.captures.slice();
-  if (S.cap && !list.find((c) => c.path === S.cap.path)) list.unshift(S.cap);
+  if (S.cap && !list.find((c) => c.key === S.cap.key)) list.unshift(S.cap);
   sel.innerHTML = list.length ? list.map((c, i) => {
     const d = new Date(c.mtime);
-    return `<option value="${i}"${S.cap && c.path === S.cap.path ? ' selected' : ''}>${c.antiope ? 'ANTIOPE · ' : ''}${esc(c.name)} — ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)}</option>`;
+    return `<option value="${i}"${S.cap && c.key === S.cap.key ? ' selected' : ''}>${c.json ? (c.t42 ? '+ ANTIOPE · ' : 'ANTIOPE · ') : ''}${esc(c.name)} — ${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0, 5)}</option>`;
   }).join('') : `<option>${esc(tr('Aucune capture dans le dossier', 'No capture in the folder', 'Nenhuma captura na pasta', 'Ninguna captura en la carpeta', 'Keine Aufnahme im Ordner', 'Nessuna cattura nella cartella'))}</option>`;
   sel.disabled = !list.length;
   sel.onchange = () => selectCapture(list[+sel.value]);
 }
 
-async function selectCapture(c) {
-  S.cap = c; S.parsed = null; S.raw = null; S.sent = null; S.error = ''; S.archive = ''; S.etat = '';
+/** keepForm : même capture relue, les informations déjà saisies restent. */
+async function selectCapture(c, keepForm) {
+  S.cap = c; S.parsed = null; S.raw = null; S.kinds = null; S.sent = null; S.error = '';
+  if (!keepForm) {
+    S.archive = ''; S.etat = ''; S.touched = false; S.whatPicked = false;
+    ['fChaine', 'fDate', 'fTime', 'fService', 'fNotes'].forEach((id) => { $(id).value = ''; });
+  }
   $('capErr').textContent = '';
   $('capInfo').textContent = tr('Lecture…', 'Reading…', 'A ler…', 'Leyendo…', 'Wird gelesen…', 'Lettura…');
   renderCaptureList(); renderSend();
   try {
     const files = [];
-    for (const p of [c.path, c.squash].filter(Boolean)) {
+    for (const p of [c.t42, c.squash, c.json].filter(Boolean)) {
       const u = b64dec(await bridge('readFile', { path: p }));
       files.push({ name: p.split(/[\\/]/).pop(), buffer: u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) });
     }
     if (S.cap !== c) return;      // une autre capture a été choisie pendant la lecture
     S.raw = files;
-    if (c.antiope) $('fQual').value = '100';
-    const parsed = MDT_TT.parseFiles(files, maxLost());
+    if (c.json && !keepForm) $('fQual').value = '100';
+    readKinds();
+    if (!S.whatPicked) S.what = defaultWhat();
+    const parsed = parseWhat();
     if (!parsed.nPages) throw new Error(tr('Aucune page de télétexte dans ce fichier.', 'No teletext page in this file.', 'Nenhuma página de teletexto neste ficheiro.', 'Ninguna página de teletexto en este archivo.', 'Keine Videotextseite in dieser Datei.', 'Nessuna pagina teletext in questo file.'));
-    S.parsed = parsed; S.files = files.map((f) => f.name);
-    $('fDate').value = parsed.date || ''; $('fTime').value = parsed.time || '';
-    $('fService').value = parsed.service || parsed.header || '';
-    $('fChaine').value = S.channels.length ? guessChannel(parsed) : '';
-    $('fNotes').value = '';
-    S.archive = bestArchive();
+    S.parsed = parsed;
+    if (!keepForm) {
+      $('fDate').value = parsed.date || ''; $('fTime').value = parsed.time || '';
+      $('fService').value = parsed.service || parsed.header || '';
+      $('fChaine').value = S.channels.length ? guessChannel(parsed) : '';
+      S.archive = bestArchive();
+    }
   } catch (e) {
     if (S.cap !== c) return;
     $('capInfo').textContent = '';
     $('capErr').textContent = /^(antiope-format|fichier)$/.test(e.message) || e instanceof SyntaxError ? errText(e) : e.message || String(e);
+  }
+  renderCapture(); renderArchives(); renderSend();
+}
+
+// ---------- Télétexte, Antiope ou les deux ----------
+const isJson = (f) => /\.json$/i.test(f.name);
+/** Nombre de pages lues pour chaque norme, avec le choix de qualité actuel. */
+function readKinds() {
+  const n = (files) => (files.length ? MDT_TT.parseFiles(files, maxLost()).nPages : 0);
+  S.kinds = { teletext: n(S.raw.filter((f) => !isJson(f))), antiope: n(S.raw.filter(isJson)) };
+}
+/** Les deux par défaut, sauf si l'Antiope n'est qu'une mire (moins de 3 pages) ou si l'une des deux est vide. */
+function defaultWhat() {
+  const k = S.kinds;
+  return k.teletext && k.antiope >= 3 ? 'both' : k.teletext ? 'teletext' : 'antiope';
+}
+const whatFiles = () => S.raw.filter((f) => S.what === 'both' || isJson(f) === (S.what === 'antiope'));
+function parseWhat() {
+  const files = whatFiles();
+  S.files = files.map((f) => f.name);
+  return files.length ? MDT_TT.parseFiles(files, maxLost()) : { nPages: 0 };
+}
+function renderWhat() {
+  const both = !!(S.cap && S.cap.t42 && S.cap.json && S.kinds);
+  $('whatRow').classList.toggle('hidden', !both);
+  if (!both) return;
+  const t = tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext', 'Televideo'), k = S.kinds;
+  $('fWhat').innerHTML = [['both', `${t} + Antiope (${k.teletext} + ${k.antiope})`, k.teletext && k.antiope], ['teletext', `${t} (${k.teletext})`, k.teletext], ['antiope', `Antiope (${k.antiope})`, k.antiope]]
+    .map(([v, l, ok]) => `<option value="${v}"${ok ? '' : ' disabled'}>${esc(l)}</option>`).join('');
+  $('fWhat').value = S.what;
+}
+/** Autre choix : les pages changent ; service, date et heure ne sont remplacés que si rien n'a été saisi. */
+function changeWhat() {
+  if (!S.raw) return;
+  S.what = $('fWhat').value; S.whatPicked = true;
+  const p = parseWhat();
+  S.parsed = p.nPages ? p : null; S.sent = null; S.error = '';
+  $('capErr').textContent = p.nPages ? '' : noQualityText();
+  if (p.nPages && !S.touched) {
+    $('fDate').value = p.date || ''; $('fTime').value = p.time || ''; $('fService').value = p.service || p.header || '';
+    $('fChaine').value = S.channels.length ? guessChannel(p) : '';
+    S.archive = bestArchive();
   }
   renderCapture(); renderArchives(); renderSend();
 }
@@ -304,23 +378,28 @@ function renderQuality() {
     .map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('');
   $('fQual').value = v;
 }
+const noQualityText = () => tr('Aucune page de cette qualité.', 'No page of this quality.', 'Nenhuma página desta qualidade.', 'Ninguna página de esta calidad.', 'Keine Seite in dieser Qualität.', 'Nessuna pagina di questa qualità.');
 /** Autre choix de pages : seules les pages changent, la saisie est gardée. */
 function changeQuality() {
-  if (!S.raw || !S.cap || !S.cap.antiope) return;
-  const p = MDT_TT.parseFiles(S.raw, maxLost());
+  if (!S.raw || !S.cap || !S.cap.json) return;
+  readKinds();
+  if (!S.whatPicked) S.what = defaultWhat();
+  const p = parseWhat();
   S.parsed = p.nPages ? p : null; S.sent = null;
-  $('capErr').textContent = p.nPages ? '' : tr('Aucune page de cette qualité.', 'No page of this quality.', 'Nenhuma página desta qualidade.', 'Ninguna página de esta calidad.', 'Keine Seite in dieser Qualität.', 'Nessuna pagina di questa qualità.');
+  $('capErr').textContent = p.nPages ? '' : noQualityText();
   if (!p.nPages) $('capInfo').textContent = '';
   renderCapture(); renderSend();
 }
 
 function renderCapture() {
   const p = S.parsed, n = $('capNorme');
-  $('qualRow').classList.toggle('hidden', !(S.cap && S.cap.antiope));
+  renderWhat();
+  $('qualRow').classList.toggle('hidden', !(S.cap && S.cap.json && S.what !== 'teletext'));
   n.classList.toggle('hidden', !p);
   if (p) {   // mêmes couleurs que MDT : cyan = télétexte, magenta = Antiope
-    n.textContent = p.antiope ? 'ANTIOPE' : up(tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext', 'Televideo'));
-    n.style.background = p.antiope ? '#ff6ad5' : '#22d3ee';
+    const t = up(tr('Télétexte', 'Teletext', 'Teletexto', 'Teletexto', 'Videotext', 'Televideo'));
+    n.textContent = p.norme === 'antiope' ? 'ANTIOPE' : p.norme === 'teletext' ? t : t + ' + ANTIOPE';
+    n.style.background = p.norme === 'antiope' ? '#ff6ad5' : p.norme === 'teletext' ? '#22d3ee' : 'linear-gradient(90deg, #22d3ee 50%, #ff6ad5)';
   }
   $('capInfo').textContent = p ? tr(`${p.nPages} pages, ${p.nSubs} sous-pages`, `${p.nPages} pages, ${p.nSubs} subpages`, `${p.nPages} páginas, ${p.nSubs} subpáginas`, `${p.nPages} páginas, ${p.nSubs} subpáginas`, `${p.nPages} Seiten, ${p.nSubs} Unterseiten`, `${p.nPages} pagine, ${p.nSubs} sottopagine`)
     + (p.fromFull ? '' : ' — ' + tr('sans le fichier complet : pages peut-être incomplètes', 'without the full file: pages may be incomplete', 'sem o ficheiro completo: páginas talvez incompletas', 'sin el archivo completo: páginas quizá incompletas', 'ohne vollständige Datei: Seiten evtl. unvollständig', 'senza il file completo: pagine forse incomplete'))
@@ -416,7 +495,7 @@ async function send() {
     id,
     chaine: $('fChaine').value.trim(), date: $('fDate').value || '', heure: $('fTime').value || '',
     service: $('fService').value.trim(), archive_id: S.archive || '', etat: S.etat || '', notes: $('fNotes').value.trim(),
-    source: S.files.join(' + '), via: 'TXT-DIRECT', norme: p.antiope ? 'antiope' : 'teletext', nb_pages: p.nPages, nb_subpages: p.nSubs, apercu: MDT_TT.apercuOf(p.pages),
+    source: S.files.join(' + '), via: 'TXT-DIRECT', norme: p.norme, nb_pages: p.nPages, nb_subpages: p.nSubs, apercu: MDT_TT.apercuOf(p.pages),
     uid: S.user.uid, created_at: Date.now(),
   };
   if (p.antiope) meta.services = p.services;
@@ -472,15 +551,18 @@ $('btnLogout').onclick = signOut;
 $('btnRescan').onclick = loadCaptures;
 $('btnPick').onclick = async () => {
   const c = await bridge('pickT42').catch(() => null);
-  if (c) selectCapture(c);
+  if (!c) return;
+  const g = groupCaptures([c])[0];      // dans la liste, la bande peut avoir aussi l'autre norme
+  selectCapture(S.captures.find((x) => x.key === g.key) || g);
 };
 $('fQual').onchange = changeQuality;
+$('fWhat').onchange = changeWhat;
 $('btnSend').onclick = send;
 $('aSearch').oninput = (e) => { S.q = e.target.value; renderArchives(); };
-$('aList').onclick = (e) => { const c = e.target.closest('.card'); if (!c) return; S.archive = c.dataset.id; renderArchives(); };
-document.querySelectorAll('#fEtat .btn').forEach((b) => { b.onclick = () => { S.etat = S.etat === b.dataset.v ? '' : b.dataset.v; renderCapture(); }; });
+$('aList').onclick = (e) => { const c = e.target.closest('.card'); if (!c) return; S.archive = c.dataset.id; S.touched = true; renderArchives(); };
+document.querySelectorAll('#fEtat .btn').forEach((b) => { b.onclick = () => { S.etat = S.etat === b.dataset.v ? '' : b.dataset.v; S.touched = true; renderCapture(); }; });
 ['fChaine', 'fDate'].forEach((id) => $(id).addEventListener('change', () => { if (!S.q) renderArchives(); }));
-['fChaine', 'fDate', 'fTime', 'fService', 'fNotes'].forEach((id) => $(id).addEventListener('input', () => { if (S.sent) { S.sent = null; renderSend(); } }));
+['fChaine', 'fDate', 'fTime', 'fService', 'fNotes'].forEach((id) => $(id).addEventListener('input', () => { S.touched = true; if (S.sent) { S.sent = null; renderSend(); } }));
 
 (async () => {
   try { const e = await bridge('env'); setLang(e.lang || 0); } catch (e) { setLang(0); }

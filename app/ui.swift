@@ -337,7 +337,7 @@ struct ContentView: View {
                 Button { m.uiTab = t } label: {
                     HStack(spacing: 0) {
                         Text(" \(t.rawValue) ").foregroundStyle(TT.black).background(t.color)
-                        Text(" " + (t == .teletext && m.antiopeDetected ? "ANTIOPE" : ttUpper(t.title)) + " ").foregroundStyle(sel ? TT.black : t.color)
+                        Text(" " + (t == .teletext && m.showAntiope ? "ANTIOPE" : ttUpper(t.title)) + " ").foregroundStyle(sel ? TT.black : t.color)
                         if t == .teletext && !m.ttPages.isEmpty {
                             Text("\(m.ttPages.count) ").foregroundStyle(sel ? TT.black : TT.white).font(TT.font(12))
                         }
@@ -573,7 +573,7 @@ struct ContentView: View {
         return HStack(spacing: 6) {
             ForEach(main, id: \.offset) { i, v in
                 let sel = m.showAntiope && i == m.antiopeService
-                Button("\(v.label) \(v.pages.count)") { m.showAntiope = true; m.antiopeService = i }
+                Button("\(v.label) \(v.pages.count)") { m.pickScreen(antiope: true, service: i) }
                     .buttonStyle(TTButtonStyle(bg: sel ? TT.magenta : TT.panel, fg: sel ? TT.black : TT.magenta, size: 13))
                     .lineLimit(1)
                     .help(tr("Voie \(v.channel)", "Channel \(v.channel)", "Canal \(v.channel)", "Canal \(v.channel)", "Kanal \(v.channel)", "Canale \(v.channel)"))
@@ -582,7 +582,7 @@ struct ContentView: View {
                 let sel = m.showAntiope && others.contains { $0.offset == m.antiopeService }
                 Menu {
                     ForEach(others, id: \.offset) { i, v in
-                        Button("\(v.label) · \(v.pages.count) p.") { m.showAntiope = true; m.antiopeService = i }
+                        Button("\(v.label) · \(v.pages.count) p.") { m.pickScreen(antiope: true, service: i) }
                     }
                 } label: {
                     Text((sel ? m.currentAntiope?.label ?? "" : ttUpper(tr("Autres", "Others", "Outros", "Otros", "Andere", "Altri")) + " \(others.count)") + " ▼")
@@ -593,7 +593,7 @@ struct ContentView: View {
                 .help(tr("Voies très abîmées, souvent des erreurs de lecture", "Badly damaged channels, often reading errors", "Canais muito danificados, muitas vezes erros de leitura", "Canales muy dañados, a menudo errores de lectura", "Stark beschädigte Kanäle, oft Lesefehler", "Canali molto danneggiati, spesso errori di lettura"))
             }
             if m.store.packets > 0 {
-                Button(ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext"))) { m.showAntiope = false }
+                Button(ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext"))) { m.pickScreen(antiope: false) }
                     .buttonStyle(TTButtonStyle(bg: m.showAntiope ? TT.panel : TT.yellow, fg: m.showAntiope ? TT.yellow : TT.black, size: 13))
                     .help(tr("Afficher ce qui a été décodé en télétexte ordinaire", "Show what was decoded as ordinary teletext", "Mostrar o que foi descodificado como teletexto normal", "Mostrar lo que se decodificó como teletexto normal", "Anzeigen, was als normaler Videotext dekodiert wurde", "Mostra ciò che è stato decodificato come teletext normale"))
             }
@@ -932,7 +932,16 @@ struct TeletextPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             // Chaîne, date de diffusion, direct, sous-page
             HStack(spacing: 10) {
-                TTLabel(text: m.showAntiope ? "ANTIOPE" : ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext")), bg: TT.yellow)
+                let teletext = ttUpper(tr("Télétexte", "Teletext", "Teletexto", "Teletexto", "Videotext", "Teletext"))
+                if !m.antiope.isEmpty && m.store.packets > 0 {
+                    // les deux signaux sur la même bande : un bouton chacun
+                    Button(teletext) { m.pickScreen(antiope: false) }
+                        .buttonStyle(TTButtonStyle(bg: m.showAntiope ? TT.panel : TT.yellow, fg: m.showAntiope ? TT.yellow : TT.black, size: 12))
+                    Button("ANTIOPE") { m.pickScreen(antiope: true) }
+                        .buttonStyle(TTButtonStyle(bg: m.showAntiope ? TT.magenta : TT.panel, fg: m.showAntiope ? TT.black : TT.magenta, size: 12))
+                } else {
+                    TTLabel(text: m.showAntiope ? "ANTIOPE" : teletext, bg: TT.yellow)
+                }
                 if m.showAntiope {
                     if let v = m.currentAntiope { TTText(v.label, size: 13).lineLimit(1) }
                     if let p = m.currentAntiopePage, p.lost > 0 {

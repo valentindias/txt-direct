@@ -30,6 +30,12 @@ struct AntiopeService {
     }
 }
 
+/// De vraies pages : au moins trois numéros différents avec du texte sur une même voie. Une mire (« TEST 2 », toujours en
+/// page 010) ou l'identification du réseau n'y arrivent pas.
+func antiopeReal(_ services: [AntiopeService]) -> Bool {
+    services.contains { s in s.pages.filter { $0.key != antiopeUnknownPage && $0.value.contains { $0.visible >= 40 } }.count >= 3 }
+}
+
 /// Numéro donné aux pages dont l'en-tête n'a pas pu être lu.
 let antiopeUnknownPage = 0xFFF
 

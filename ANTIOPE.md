@@ -50,13 +50,19 @@ tests/antiope.sh                                                                
 | `vendor/teletext/didon_assembly.py` | reconstitue une page à partir de plusieurs réceptions incomplètes |
 | `tests/antiope.py`, `antiope_signal.py` | générateur de signal, règles du langage, dégradations, non-confusion avec le télétexte |
 
-## Dans l'app Mac (`app/antiope.swift`, `AppModel`)
+## Dans les apps (Mac : `app/antiope.swift`, `AppModel` ; Windows et Linux : `windows/app/renderer.js`, `antiope.js`)
 - **Détection** : `--probe last` sur les 100 dernières images, 12 s après le début puis toutes les 11 s environ ; `--probe all` sur des
   extraits répartis dans le fichier pour « Extraire ». Critère : une voie avec au moins 8 paquets pleins (32 octets). Le
   télétexte ordinaire et les simples identifications de réseau (France 3 : voies 410 et 063) n'y arrivent pas.
-- **Reconnue en direct** : le décodeur de télétexte est arrêté (il ne donnerait que du charabia), `--live` lit la suite et
-  montre des pages provisoires ; à la fin, l'extraction complète reprend ses paquets (`--resume`).
-  Reconnue trop tard : l'extraction suit celle du télétexte. Le `.vbi` n'est alors jamais supprimé, même si le réglage le demande.
+- **Les deux à la fois** (depuis la 2.2.1) : une bande peut porter l'Antiope et le télétexte sur des lignes différentes
+  (France 2, 20 février 1994). Le décodeur de télétexte continue, `--live` lit l'Antiope à côté et montre des pages provisoires ;
+  à la fin, l'extraction du télétexte passe d'abord, puis celle de l'Antiope reprend ses paquets (`--resume`).
+  Le `.vbi` n'est alors jamais supprimé, même si le réglage le demande.
+  Onglet 6 : une bande qui porte les deux part sur **une seule fiche** MDT (norme `teletext+antiope`, il faut MDT 0.14.0 en ligne) ; le menu « À envoyer » permet de n'en choisir qu'un. Antiope de moins de 3 pages (mire) : télétexte seul par défaut.
+- **Écran choisi d'office** : le télétexte s'il est vrai (`TeletextStore.real` : 3 lignes de lettres et d'espaces ; l'Antiope lue comme
+  du télétexte n'en donne aucune), sinon l'Antiope si elle a de vraies pages (`antiopeReal` : 3 numéros différents avec du texte sur
+  une voie ; une mire « TEST 2 » en page 010 ne compte pas). Boutons TELETEXTE et ANTIOPE au-dessus de l'écran.
+  Sans vrai télétexte, le `.t42` de charabia est supprimé après l'extraction.
 - **Résultat** : dossier `<capture>-antiope/`, avec `index.html`, un `.txt` par page, `.didon`, `.npz` et `<capture>-antiope.json` (lu par l'app, à envoyer à MDT par l'onglet 6 ou par l'import du site ; s'ouvre aussi seul, sans le `.vbi`, dans l'onglet 3).
 - Bouton « TELETEXTE » : extraction ordinaire quand même, pour une cassette qui porte les deux.
 
